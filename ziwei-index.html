@@ -1,0 +1,1927 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>紫微斗數 · 十四主星＋七吉六煞 3D 球體視覺化（命盤／天文／直角／書中廟陷表＋內外圈驗證＋廟陷光暗加強＋四化圈＋三方四正直立光束＋命身宮＋自動安紫微＋天文紫微雙位置＋真實上升＋北斗南斗＋最佳視角＋十二宮名＋標籤修正＋安紫微借數法＋天魁天鉞依書＋紫微垣垣牆＋天文雙畫法＋四化光束補齊＋宮位圈跟轉軌道＋新預設＋實測連線＋歲差＋香港地平線＋地心視角＋時間同步 v34）</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    overflow: hidden;
+    background: #050510;
+    font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    color: #e8e0d0;
+  }
+  #canvas-container {
+    position: absolute;
+    inset: 0;
+    /* 關鍵：z-index:0 令此容器成為 stacking context，
+       Three.js CSS2DRenderer 會把每張星名標籤設 z-index 1..N，
+       沒有這一層，標籤會蓋過 z-index:10 的面板（截圖裡的情況）。 */
+    z-index: 0;
+  }
+  /* ---------- 側邊面板（可收合） ---------- */
+  #ui {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    width: 320px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    background: rgba(12, 12, 28, 0.88);
+    border: 1px solid rgba(180, 160, 120, 0.35);
+    border-radius: 12px;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    z-index: 100;
+  }
+  .panel-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 18px 18px 0;
+  }
+  .panel-title-wrap { min-width: 0; flex: 1; }
+  #panelToggle {
+    flex: none;
+    margin-top: 2px;
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    line-height: 1;
+    color: #f0d78c;
+    background: rgba(201, 168, 76, 0.14);
+    border: 1px solid rgba(201, 168, 76, 0.45);
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  #panelToggle:hover { background: rgba(201, 168, 76, 0.28); }
+  #panelToggle:focus-visible { outline: 2px solid #c9a84c; outline-offset: 2px; }
+  .panel-body { padding: 0 18px 18px; }
+  /* 收合狀態：只留標題列，面板不再遮住畫面 */
+  #ui.collapsed { max-height: none; overflow: visible; }
+  #ui.collapsed .panel-header { padding-bottom: 14px; }
+  #ui.collapsed .subtitle { display: none; }
+  #ui.collapsed .panel-body { display: none; }
+
+  h1 {
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #f0d78c;
+    margin-bottom: 6px;
+    letter-spacing: 0.05em;
+  }
+  .subtitle {
+    font-size: 0.78rem;
+    color: #a09070;
+    margin-bottom: 16px;
+    line-height: 1.4;
+  }
+  label {
+    display: block;
+    font-size: 0.85rem;
+    margin-bottom: 6px;
+    color: #c8b890;
+  }
+  select {
+    width: 100%;
+    padding: 8px 10px;
+    background: #1a1a2e;
+    border: 1px solid #4a4060;
+    border-radius: 6px;
+    color: #f0e8d0;
+    font-size: 0.95rem;
+    margin-bottom: 14px;
+    cursor: pointer;
+  }
+  select:focus { outline: 1px solid #c9a84c; }
+  .inputs-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 10px;
+  }
+  .inputs-grid select { margin-bottom: 10px; }
+  .toggle-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    font-size: 0.82rem;
+    margin: 2px 0 4px;
+  }
+  .toggle-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    cursor: pointer;
+    color: #e0d4b8;
+  }
+  .toggle-row input { accent-color: #c9a84c; width: 16px; height: 16px; cursor: pointer; }
+  .section {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(180,160,120,0.2);
+  }
+  .section-title {
+    font-size: 0.8rem;
+    color: #c9a84c;
+    margin-bottom: 8px;
+    letter-spacing: 0.08em;
+  }
+  .section-title.ji { color: #5ee8a4; }
+  .section-title.sha { color: #ff8a7a; }
+  .star-list {
+    font-size: 0.82rem;
+    line-height: 1.65;
+  }
+  .star-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .star-name { color: #e0d4b8; }
+  .star-pos { color: #8a9ab0; font-family: monospace; }
+  .ziwei { color: #d4a0ff; }
+  .tianfu { color: #f0c060; }
+  .ji { color: #7dffb0; }
+  .sha { color: #ff9a8a; }
+  .miao {
+    font-size: 0.68rem;
+    border: 1px solid rgba(200,180,140,0.4);
+    border-radius: 999px;
+    padding: 0 6px;
+    margin-left: 6px;
+    white-space: nowrap;
+  }
+  .miao-廟 { color: #ffd700; border-color: rgba(255,215,0,0.55); }
+  .miao-旺 { color: #7dffb0; border-color: rgba(125,255,176,0.45); }
+  .miao-得 { color: #9fd8ff; border-color: rgba(159,216,255,0.45); }
+  .miao-利 { color: #b8c8ff; border-color: rgba(184,200,255,0.45); }
+  .miao-平 { color: #a8b0c0; border-color: rgba(168,176,192,0.4); }
+  .miao-不 { color: #e8b48a; border-color: rgba(232,180,138,0.5); }
+  .miao-陷 { color: #ff9a8a; border-color: rgba(255,154,138,0.55); }
+  .miao-地 { color: #c8d8a8; border-color: rgba(200,216,168,0.5); }
+  .sihua { font-size: 0.68rem; border: 1px solid rgba(200,180,140,0.4); border-radius: 999px; padding: 0 6px; margin-left: 6px; white-space: nowrap; }
+  .sihua-祿 { color: #ff7a6e; border-color: rgba(255,90,90,0.55); }
+  .sihua-權, .sihua-科 { color: #ff9ec4; border-color: rgba(255,158,196,0.55); }
+  .sihua-忌 { color: #7ab0ff; border-color: rgba(106,160,255,0.55); }
+  .same-palace {
+    font-size: 0.68rem;
+    color: #f0d78c;
+    border: 1px solid rgba(240, 215, 140, 0.45);
+    border-radius: 999px;
+    padding: 0 6px;
+    margin-left: 6px;
+    white-space: nowrap;
+  }
+  .legend {
+    font-size: 0.75rem;
+    color: #908070;
+    line-height: 1.6;
+    margin-top: 10px;
+  }
+  .legend b { color: #c8b890; font-weight: 600; }
+  .controls-hint {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    font-size: 0.75rem;
+    color: rgba(180,170,140,0.7);
+    background: rgba(0,0,0,0.4);
+    padding: 6px 12px;
+    border-radius: 6px;
+    z-index: 100;
+    pointer-events: none;
+  }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #4a4060; border-radius: 3px; }
+
+  /* ---------- 手機：面板不再蓋滿畫面 ---------- */
+  @media (max-width: 640px) {
+    #ui {
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      width: auto;
+      max-width: none;
+      max-height: 58vh;
+    }
+    #ui.collapsed { max-height: none; }
+    .panel-header { padding: 14px 14px 0; }
+    .panel-body { padding: 0 14px 14px; }
+    h1 { font-size: 1.02rem; }
+    .subtitle { font-size: 0.74rem; margin-bottom: 12px; }
+    .controls-hint {
+      bottom: 12px;
+      right: 12px;
+      left: auto;
+      max-width: calc(100vw - 24px);
+      font-size: 0.7rem;
+      padding: 5px 9px;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="canvas-container"></div>
+
+<div id="ui">
+  <div class="panel-header">
+    <div class="panel-title-wrap">
+      <h1>紫微斗數 · 十四主星</h1>
+      <div class="subtitle">以 3D 球體表達紫微星系（逆行）與天府星系（順行）的圓形軌跡，另加七吉六煞。可切換天文模式，用幾何圖驗算殺破狼、三方四正與直角，並以書中星曜廟陷表（p.94）顯示主星與輔煞的廟陷；另可調兩系軌道半徑，驗證內外圈與 ±45° 傾角。</div>
+    </div>
+    <button id="panelToggle" type="button" aria-expanded="true" aria-controls="panelBody">收起</button>
+  </div>
+
+  <div class="panel-body" id="panelBody">
+    <label for="ziweiPos">紫微落宮（預設自動依生辰）</label>
+    <select id="ziweiPos">
+      <option value="-1" selected>自動（依生辰排紫微）</option>
+      <option value="0">子</option>
+      <option value="1">丑</option>
+      <option value="2">寅</option>
+      <option value="3">卯</option>
+      <option value="4">辰</option>
+      <option value="5">巳</option>
+      <option value="6">午</option>
+      <option value="7">未</option>
+      <option value="8">申</option>
+      <option value="9">酉</option>
+      <option value="10">戌</option>
+      <option value="11">亥</option>
+    </select>
+
+    <div class="section">
+      <div class="section-title">觀測模式</div>
+      <label for="viewMode">模式</label>
+      <select id="viewMode">
+        <option value="ziwei" selected>命盤模式（斗數符號軌道）</option>
+        <option value="astro">天文模式（地心天球示意）</option>
+      </select>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button type="button" id="bestViewBtn" style="flex:1;padding:7px 10px;background:rgba(201,168,76,0.16);border:1px solid rgba(201,168,76,0.5);color:#f0d78c;border-radius:8px;cursor:pointer">最接近北斗的視角</button>
+        <button type="button" id="dipperFaceBtn" style="flex:1;padding:7px 10px;background:rgba(159,216,255,0.14);border:1px solid rgba(159,216,255,0.5);color:#cfe8ff;border-radius:8px;cursor:pointer">北斗正面視角</button>
+        <button type="button" id="wallTopBtn" style="flex:1;padding:7px 10px;background:rgba(255,233,168,0.14);border:1px solid rgba(255,233,168,0.5);color:#ffe9a8;border-radius:8px;cursor:pointer">紫微垣俯瞰</button>
+      </div>
+      <div style="font-size:0.8rem;color:#c8b890;line-height:1.6;margin-top:6px" id="bestViewInfo">「最接近北斗的視角」把相機移到盤上七星投影最接近真實北斗形的角度；「北斗正面視角」從北斗星群的形心方向看，藍色小點就是肉眼看到的斗形（天文模式下看最清楚）；「紫微垣俯瞰」從北極上方往下看，金色垣牆圍著北極星。</div>
+      <div id="astroControls" style="display:none">
+        <label for="astroMethod">天文模式畫法</label>
+        <select id="astroMethod" style="width:100%;margin-bottom:8px">
+          <option value="ecliptic">黃道（現有：全部在黃道上）</option>
+          <option value="polar" selected>極心（紫微在北極，兩圈繞著排）</option>
+          <option value="rotated">轉軌道（現有軌道轉到紫微在北極）</option>
+        </select>
+        <label for="dayOffset">推後天數</label>
+        <input type="range" id="dayOffset" min="0" max="365" value="0" step="1" style="width:100%; accent-color:#c9a84c">
+        <div style="font-size:0.8rem;color:#c8b890;margin-bottom:10px" id="dayLabel">＋0 天</div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="diurnal"> 地球自轉：天球周日轉動（加速示意，實際約 15°/小時）</label>
+        </div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="showDipper"> 顯示北斗／南斗實測位置（藍／橘小點，只在天文模式出現，預設不顯示）</label>
+        </div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="showWalls" checked> 顯示紫微垣垣牆（左垣八星／右垣七星，金色小點＋連線，只在天文模式出現）</label>
+        </div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="showRealLinks" checked> 顯示圖上星與實測星連線（青色虛線＋角距，只在天文模式出現）</label>
+        </div>
+        <label for="precYear">歲差年份（實測星位置：北斗／南斗／垣牆／北極星）</label>
+        <input type="range" id="precYear" min="-3000" max="3000" value="2000" step="50" style="width:100%; accent-color:#c9a84c">
+        <div style="font-size:0.8rem;color:#c8b890;margin-bottom:10px" id="precYearLabel">公元 2000 年（J2000）</div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="showHorizon" checked> 顯示香港地平線（只在天文模式出現）</label>
+        </div>
+        <label for="obsDate">觀星日期（香港地平線用）</label>
+        <input type="date" id="obsDate" value="2026-12-06" style="width:100%;margin-bottom:8px">
+        <label for="obsTime">觀星時間（24 小時制，香港）</label>
+        <input type="time" id="obsTime" value="21:00" style="width:100%;margin-bottom:8px">
+        <div style="display:flex;gap:8px;margin-bottom:10px">
+          <button type="button" id="obsNowBtn" style="flex:1;padding:7px 10px;background:rgba(111,183,217,0.14);border:1px solid rgba(111,183,217,0.5);color:#cfe8ff;border-radius:8px;cursor:pointer">現在</button>
+          <button type="button" id="obsBirthBtn" style="flex:1;padding:7px 10px;background:rgba(111,183,217,0.14);border:1px solid rgba(111,183,217,0.5);color:#cfe8ff;border-radius:8px;cursor:pointer">用出生時間</button>
+        </div>
+        <div style="font-size:0.8rem;color:#e0d4b8;line-height:1.6;margin-bottom:10px" id="obsSummary"></div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="geocentric"> 地心視角：鏡頭移到球心，正對著要看的那片天（天文模式專用）</label>
+        </div>
+        <label for="geoDir">地心視角方向</label>
+        <select id="geoDir" style="width:100%;margin-bottom:8px">
+          <option value="north" selected>向北看：北極／紫微垣／北斗</option>
+          <option value="south">向南看：南斗／黃道南天</option>
+        </select>
+        <div style="display:flex;gap:8px;margin-bottom:10px">
+          <button type="button" id="geoNorthBtn" style="flex:1;padding:7px 10px;background:rgba(255,233,168,0.14);border:1px solid rgba(255,233,168,0.5);color:#ffe9a8;border-radius:8px;cursor:pointer">向北看</button>
+          <button type="button" id="geoSouthBtn" style="flex:1;padding:7px 10px;background:rgba(255,210,138,0.14);border:1px solid rgba(255,210,138,0.5);color:#ffd28a;border-radius:8px;cursor:pointer">向南看</button>
+        </div>
+        <label for="birthDateSolar">陽曆出生日期（算真實上升用，香港）</label>
+        <input type="date" id="birthDateSolar" value="2001-01-01" style="width:100%;margin-bottom:8px">
+        <label for="birthTimeSolar">陽曆出生時間（24 小時制）</label>
+        <input type="time" id="birthTimeSolar" value="00:00" style="width:100%;margin-bottom:8px">
+        <div style="font-size:0.8rem;color:#e0d4b8;line-height:1.6" id="ascSummary"></div>
+        <div class="legend">天文模式只改「怎麼畫」，不改斗數落宮。黃道與天赤道夾角 23.44°（v22 已修正傾角方向：夏至點回北天，之前是反的）；紫微留在黃道落宮上，另在天北極放一顆較小的北極星（勾陳一），兩者以白色子午線虛線相連；太陽沿黃道約 ＋1°/日，太陰約 ＋13.2°/日；其餘主星只把落宮換算成黃道經度示意。另有實測對照：橙色八面體「升」是真實上升星座（由上方陽曆生日時間算出，香港），藍色小點是北斗七星、橘色小點是南斗六星的真實位置（J2000），標著斗數星名——14 主星都有真實星官原型，虛的是它們在盤上的位置。金色小點加連線是紫微垣的左垣八星、右垣七星（J2000），南面留一個開口（閊闔門）；北斗與北極星在垣內，南斗在垣外。天文模式畫法（上方選單）：黃道是現有畫法（全部在黃道上，紫微另以子午線連北極星）；極心是紫微在北極、其他星按系統分圈繞著北極；轉軌道是把命盤模式的四條軌道整組轉到紫微在北極。香港地平線：以香港（22.32°N）為觀測點，天頂方向由觀星日期時間算出（地方恆星時），地平圈就是與天頂垂直的大圓，北／東／南／西標在圈上，面板寫明該時刻北斗、南斗、垣牆各有幾顆在地平線上、北極星有多高——拉動觀星時間，看它們幾時升起、幾時落下。地心視角：鏡頭移到球心，正對著要看的那片天，像站在香港抬頭看一樣取景，斗形不再斜著看扁掉。注意：圖上實測星的位置約定本身是鏡像的（赤經轉球面座標時 z 取 +cosδ·sinα，應為 −cosδ·sinα），北斗勺柄方向跟真正抬頭看是左右顛倒的——這在所有視角都一樣，地心視角換的是取景方向，不改這個約定；角距不受影響。想改約定要整組鏡像實測星、黃道與上升，以後再決定。向北看：北極、垣牆、北斗同框（看北極與北斗形心的中間）；向南看南斗與黃道南天——中國星圖分兩個方向看：黃道／二十八宿向南，紫微垣向北。</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">幾何試驗：殺破狼、三方四正、直角？</div>
+      <svg id="geoSvg" viewBox="0 0 280 280" style="width:100%;background:rgba(0,0,0,0.25);border-radius:8px;display:block">
+        <g id="geoSvgContent"></g>
+      </svg>
+      <div id="geoText" style="font-size:0.78rem;color:#e0d4b8;line-height:1.6;margin-top:8px"></div>
+      <div style="font-size:0.74rem;color:#908070;line-height:1.6;margin-top:6px">十二宮分離角（紫微—天府）：子120° 丑60° 寅0° 卯60° 辰120° 巳180° 午120° 未60° 申0° 酉60° 戌120° 亥180° —— 沒有 90°。</div>
+      <div style="margin-top:10px">
+        <label for="ziweiTilt">紫微軌道傾角 <span id="ziweiTiltVal">20°</span></label>
+        <input type="range" id="ziweiTilt" min="-90" max="90" value="20" step="1" style="width:100%;accent-color:#aa66ff">
+        <label for="tianfuTilt">天府軌道傾角 <span id="tianfuTiltVal">−16°</span></label>
+        <input type="range" id="tianfuTilt" min="-90" max="90" value="-16" step="1" style="width:100%;accent-color:#f0c060">
+        <div id="planeAngle" style="font-size:0.82rem;color:#f0d78c;line-height:1.5;margin:6px 0"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" id="setRightAngle" style="flex:1;padding:7px 10px;background:rgba(201,168,76,0.16);border:1px solid rgba(201,168,76,0.5);color:#f0d78c;border-radius:8px;cursor:pointer">設為直角：＋45° / －45°</button>
+          <button type="button" id="setRightAngleNeg" style="flex:1;padding:7px 10px;background:rgba(201,168,76,0.16);border:1px solid rgba(201,168,76,0.5);color:#f0d78c;border-radius:8px;cursor:pointer">設為直角：－45° / ＋45°</button>
+          <button type="button" id="resetTilt" style="flex:1;padding:7px 10px;background:transparent;border:1px solid #4a4060;color:#c8b890;border-radius:8px;cursor:pointer">回復 20° / −16°</button>
+        </div>
+        <div style="margin-top:10px">
+          <label for="ziweiRadius">紫微軌道半徑（內圈） <span id="ziweiRadiusVal">7.2</span></label>
+          <input type="range" id="ziweiRadius" min="5" max="10" value="7.2" step="0.1" style="width:100%;accent-color:#aa66ff">
+          <label for="tianfuRadius">天府軌道半徑（外圈） <span id="tianfuRadiusVal">7.8</span></label>
+          <input type="range" id="tianfuRadius" min="5" max="10" value="7.8" step="0.1" style="width:100%;accent-color:#f0c060">
+        </div>
+        <div id="overlapCheck" style="font-size:0.78rem;color:#e0d4b8;line-height:1.6;margin-top:8px"></div>
+        <div class="legend">只在命盤模式下試驗才有意義。天文模式兩者共用黃道，夾角是 0°。把平面夾角調到 90°，星就不再落在同一條十二宮赤道圓上——那是畫出來的直角，不是斗數規則。半徑只改距離，不改方向：同一宮的星，方位角與赤緯都不隨半徑變。</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">輔煞星輸入（七吉六煞不跟紫微走）</div>
+      <div class="inputs-grid">
+        <div>
+          <label for="yearStem">生年天干</label>
+          <select id="yearStem">
+            <option value="0">甲</option><option value="1">乙</option><option value="2">丙</option><option value="3">丁</option><option value="4">戊</option><option value="5">己</option><option value="6" selected>庚</option><option value="7">辛</option><option value="8">壬</option><option value="9">癸</option>
+          </select>
+        </div>
+        <div>
+          <label for="yearBranch">生年地支</label>
+          <select id="yearBranch">
+            <option value="0">子</option><option value="1">丑</option><option value="2">寅</option><option value="3">卯</option><option value="4" selected>辰</option><option value="5">巳</option><option value="6">午</option><option value="7">未</option><option value="8">申</option><option value="9">酉</option><option value="10">戌</option><option value="11">亥</option>
+          </select>
+        </div>
+        <div>
+          <label for="birthMonth">生月（農曆）</label>
+          <select id="birthMonth">
+            <option value="0">正月</option><option value="1">二月</option><option value="2">三月</option><option value="3">四月</option><option value="4">五月</option><option value="5">六月</option><option value="6">七月</option><option value="7">八月</option><option value="8">九月</option><option value="9">十月</option><option value="10">十一月</option><option value="11" selected>十二月</option>
+          </select>
+        </div>
+        <div>
+          <label for="birthHour">生時</label>
+          <select id="birthHour">
+            <option value="0" selected>子時 23–01</option><option value="1">丑時 01–03</option><option value="2">寅時 03–05</option><option value="3">卯時 05–07</option><option value="4">辰時 07–09</option><option value="5">巳時 09–11</option><option value="6">午時 11–13</option><option value="7">未時 13–15</option><option value="8">申時 15–17</option><option value="9">酉時 17–19</option><option value="10">戌時 19–21</option><option value="11">亥時 21–23</option>
+          </select>
+        </div>
+        <div>
+          <label for="birthDay">生日（農曆）</label>
+          <select id="birthDay">
+            <option value="1">初一</option><option value="2">初二</option><option value="3">初三</option><option value="4">初四</option><option value="5">初五</option><option value="6">初六</option><option value="7" selected>初七</option><option value="8">初八</option><option value="9">初九</option><option value="10">初十</option><option value="11">十一</option><option value="12">十二</option><option value="13">十三</option><option value="14">十四</option><option value="15">十五</option><option value="16">十六</option><option value="17">十七</option><option value="18">十八</option><option value="19">十九</option><option value="20">二十</option><option value="21">廿一</option><option value="22">廿二</option><option value="23">廿三</option><option value="24">廿四</option><option value="25">廿五</option><option value="26">廿六</option><option value="27">廿七</option><option value="28">廿八</option><option value="29">廿九</option><option value="30">三十</option>
+          </select>
+        </div>
+      </div>
+      <div id="leapNote" style="font-size:0.78rem;color:#f0d78c;line-height:1.6;margin-top:4px"></div>
+      <div class="toggle-row">
+        <label><input type="checkbox" id="showJi" checked> 顯示七吉</label>
+        <label><input type="checkbox" id="showSha" checked> 顯示六煞</label>
+        <label><input type="checkbox" id="showMiao" checked> 顯示廟陷（主星＋輔煞）</label>
+        <label><input type="checkbox" id="showMiaoBright" checked> 廟陷光暗（廟亮／陷暗）</label>
+        <label><input type="checkbox" id="showSihua" checked> 顯示四化圈（祿紅、權科粉紅、忌藍）</label>
+        <label><input type="checkbox" id="showMingShen" checked> 顯示命身宮</label>
+        <label for="glowStrength" style="display:block;font-size:0.85rem;color:#c8b890;margin-top:4px">光暈強度 <span id="glowStrengthVal">1.0×</span></label>
+        <input type="range" id="glowStrength" min="0" max="2" value="1" step="0.1" style="width:100%;accent-color:#c9a84c">
+        <span style="font-size:0.85rem;color:#c8b890">廟陷表：書中星曜廟陷表（p.94）</span>
+      </div>
+      <div id="miaoSummary" style="font-size:0.8rem;color:#e0d4b8;line-height:1.6;margin-top:6px"></div>
+      <div id="sihuaSummary" style="font-size:0.8rem;color:#e0d4b8;line-height:1.6;margin-top:6px"></div>
+      <div id="sihuaSelected" style="font-size:0.8rem;color:#ffd98a;line-height:1.6;margin-top:4px"></div>
+      <div id="mingShenSummary" style="font-size:0.8rem;color:#e0d4b8;line-height:1.6;margin-top:6px"></div>
+      <div class="legend">廟陷是查表，不是即時量度：同一顆星落同一宮，等級就固定。試驗：切到天文模式拉「推後天數」，太陽、太陰沿黃道走，廟陷不會變；改紫微落宮，廟陷才跟著變。這版用你拍的書中表（p.94），十四主星與七吉六煞都有等級，太陽、太陰在這張表是太陽卯廟、子亥陷，太陰子丑亥廟、卯辰巳陷——與晝夜意象一致，但等級本身仍是查表定下來的。</div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">紫微星系（逆行）</div>
+      <div class="star-list" id="ziweiList"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">天府星系（順行）</div>
+      <div class="star-list" id="tianfuList"></div>
+    </div>
+
+    <div class="section" id="jiSection">
+      <div class="section-title ji">七吉星（綠色軌道）</div>
+      <div class="star-list" id="jiList"></div>
+    </div>
+
+    <div class="section" id="shaSection">
+      <div class="section-title sha">六煞星（紅色軌道）</div>
+      <div class="star-list" id="shaList"></div>
+    </div>
+
+    <div class="legend">
+      • 紫微與天府永遠呈「寅申軸對稱」關係<br>
+      • 紫微星系：紫微 → 天機（逆1）→ 太陽（逆3）→ 武曲（逆4）→ 天同（逆5）→ 廉貞（逆8）<br>
+      • 天府星系：天府 → 太陰（順1）→ 貪狼（順2）→ 巨門（順3）→ 天相（順4）→ 天梁（順5）→ 七殺（順6）→ 破軍（順10）<br><br>
+      <b>七吉 = 六吉＋祿存：</b>祿存、文昌、文曲、左輔、右弼、天魁、天鉞<br>
+      • 祿存依年干：甲寅、乙卯、丙巳、丁午、戊巳、己午、庚申、辛酉、壬亥、癸子<br>
+      • 天魁／天鉞依年干（書中 p.5 貴人方）：甲戊丑／未、乙己子／申、丙丁亥／酉、壬癸卯／巳、庚辛寅／午（逢虎馬）<br>
+      • 左輔／右弼依生月：左輔辰起正月順行，右弼戌起正月逆行<br>
+      • 文昌／文曲依生時：文昌戌起子時逆行，文曲辰起子時順行<br><br>
+      <b>六煞：</b>擎羊、陀羅、火星、鈴星、地空、地劫<br>
+      • 擎羊在祿存前一宮，陀羅在祿存後一宮<br>
+      • 火星／鈴星依年支三合＋生時：寅午戌起丑／卯、申子辰起寅／戌、巳酉丑起卯／戌、亥卯未起酉／戌，皆自子時順數至生時<br>
+      • 地空／地劫依生時：皆亥起子時，地空逆行、地劫順行；子時同在亥、午時同在巳<br><br>
+      • 列表中「同宮」指該輔煞星與任一十四主星落同一宮。生月以農曆為準。<br>
+      • <b>同宮分攤（只影響畫面，不影響落宮）：</b>同一宮有多顆星時，球上會沿軌道左右錯開約 6°、標籤上下錯開，星仍在自己的軌道圓上。例如預設盤紫微、天相、文昌、鈴星同在戌，天梁、右弼、地空、地劫同在亥，武曲、天府、天鉞同在午，錯開後才看得清。<br><br>
+      <b>天文模式改了什麼（命盤模式不變）：</b>① 四條符號軌道合併成同一天球，半徑同為 8.0——恆星距離極遠，視差可忽略，本來就該在同一天球上，彼此相對位置固定；② 黃道改為與天赤道夾 23.44° 的金色大圓，十二宮標成白羊至雙魚，卯＝白羊（春分點）；v22 修正了黃道方向：之前夏至點（巨蟹）在赤道以南，是鏡像錯的，現在夏至點回北、冬至點回南；③ 紫微留在黃道上自己的落宮，不再抽到北極；天北極另外放一顆較小的北極星（勾陳一），並以白色子午線虛線（大圓弧，沿紫微所在的子午圈）連到紫微，虛線長度就是符號位置與實測北極的差距——預設盤紫微戌約 98°（赤緯約 −8°；v21 寫的 78°是鏡像錯的數字，已改正）；④ 太陽、太陰才沿黃道移動，太陽約 1°/日、太陰約 13.2°/日，其餘星不因日數移動；⑤ 勾選「地球自轉」時，整個天球繞地軸轉，約 15°/小時；⑥ 新增實測對照：橙色「升」是真實上升星座（陽曆生日時間＋香港算出），藍色小點是北斗七星、橘色小點是南斗六星的真實位置，標著斗數星名。注意：斗數主星在盤上的位置是公式推出來的，不是實測位置；但 14 主星本身各有真實星官原型（北斗七星＋南斗六星＋紫微），圖上藍色／橘色小點就是它們的實測位置。黃道經度對照不能反推真實赤經赤緯，也不會產生行星逆行——逆行只屬於繞日運行的行星。<br><br>
+      <b>廟陷（v8 書中表，p.94）：</b>十四主星與七吉六煞每落一宮查表得一級，書中只用廟／旺／平／陷四級，另有一個「地」字（天梁酉；全表只此一格在十四主星內，另一格是下表天哭巳，不在本盤星列）——按得地一級計，球稍放大 0.95×。書中有些格留空（天魁、天鉞多宮留空，擎羊／陀羅／祿存在寅巳申亥與辰戌丑未留空），留空即無等級，列表不貼標籤、球不改大小，不是程式漏了。預設盤（紫微戌，v31 起）十四主星：廟 4 · 旺 5 · 平 2 · 陷 3；七吉六煞：廟 5 · 旺 1 · 平 1 · 陷 4（天魁、天鉞留空不計）。這張表與《全書》七級表 168 格中有 65 格不同、與 insightapp 六級表有 49 格不同，例如紫微辰書中作陷（《全書》得／insightapp 旺）、天府酉書中作陷（兩套都作旺）、破軍卯書中作旺（兩套都作陷）——它是另一套流派，不是前兩套的合併。球上廟稍大、陷稍小，列表有標籤。廟陷不隨天文模式的推後天數改變，只隨落宮改變。<br><br>
+      <b>廟陷光暗（v9）：</b>勾選「廟陷光暗」後，星的亮度跟著等級走：廟最亮（自發光 2.2、光暈 0.65，另加一層外暈）、旺次之（1.7／0.5）、地 1.4、平 1.1、陷最暗（0.55／光暈 0.12），標籤也跟著淡。光暈用加色混合，疊在背景上看起來像發光；旁邊有「光暈強度」滑桿（0–2×），同時改光暈透明度與大小：拉到 0 就只剩本體亮度，拉到 2× 廟星的光暈會再大一圈（內層 2.21×、外層 3.51× 星體大小；1× 時與 v10 相同）。v11 修正：v10 的滑桿只改透明度，拉到 2× 並不會真的變大。亮度只改視覺，不改落宮、大小規則與統計；取消勾選就回到全部一樣亮，方便對照。預設盤最亮的是四顆廟（天同巳、廉貞寅、貪狼申、巨門酉），最暗的是三顆陷（紫微戌、天相戌、天梁亥），加上輔煞的左輔卯、文昌戌、擎羊酉、地空亥。天文模式裡亮度一樣按查表走，不隨推後天數變——因為等級是查表，不是即時日照。v12：拖滑桿重建星體時會釋放舊的光暈幾何與材質，手機上拖動比較不會卡；落宮、亮度、統計都沒動。<br><br>
+      <b>自動安紫微（v20）：</b>以前紫微落宮要手動選，改生辰不會動，現在預設是自動：先由生月生時定命宮，再由年干＋命宮支查五行局表，最後用局數除農曆生日：整除時寅起順數商宮，有餘數時用借數法（借數＝局−餘；先由寅起順數商＋1宮，借數奇則逆退借數宮、偶則順進借數宮）。局數表：甲己／乙庚／丙辛／丁壬／戊癸 × 子丑／寅卯／辰巳／午未／申酉／戌亥＝水二／火六／土五／金四／木三循環。預設盤庚辰年臘月初七子時是火六局，生日 7（商 1 餘 1，借 5 奇）→ 紫微戌，所以預設盤的紫微從寅改成酉再改成戌，十四主星跟著動；這是 v26 借數法＋v31 換預設的結果。想自己試幾何或直角，可以把紫微落宮切回手動選。注意：這裡的年月日時全部是農曆，陽曆生日要先換算成農曆再輸入。<br><br>      <b>天文紫微雙位置（v21）：</b>天文模式不再把紫微抽到北極。紫微留在黃道上自己的落宮（跟其他主星一樣，半徑 8.0、沿黃道走），天北極另外放一顆較小的白色北極星（勾陳一，離真北極約 0.74°），兩者之間畫一條白色子午線虛線（大圓弧）。虛線的長度就是符號位置與實測北極的差距：預設盤紫微寅在黃道上赤緯約 −11.5°，離北極約 101.5°（v21 寫的 ＋11.5°／78.5°是黃道鏡像錯的數字，v22 已改正）。這樣軌道不斷、北極也在、關係看得見；代價是圖上有兩個名字相近的點——紫微是斗數符號位置，北極星是實測恆星，不要混為一談。點紫微的四化光束也改回從黃道上的紫微射出。命盤模式完全不變。<br><br>
+      <b>天文模式的實測對照（v22）：</b>14 主星都有真實星官原型：北斗七星是貪狼天樞、巨門天璇、祿存天璣、文曲天權、廉貞玉衡、武曲開陽、破軍搖光；南斗六星是天府斗一、天梁斗二、天機斗三、天同斗四、天相斗五、七殺斗六（人馬座）；再加北極星勾陳一，正好 14 顆。虛的是它們在盤上的位置（公式推出來的），不是星名。命宮和上升是同一個概念（出生時升起的宮），但數值不一樣：命宮公式只用農曆月加時辰，不用緯度與陽曆日期，是簡化近似；以上方預設的例子（1990-02-19 14:00 香港）算，命宮申對應處女 150°–180°，真實上升是摩羯 3°（273°），相差約 123°。上升對時間很敏感，每 4 分鐘走約 1°：14:00 算出摩羯 3°，但 14:00 按鐘錶是未時（13–15），若出生記錄其實是午時（11–13），上升會落在天蠍～射手（228°–259°），請填準確時間。另外兩點考據：四化（祿權科忌）與四餘（羅睺、計都、紫氣、月孛）沒有直接衍生關係，兩個「四」是巧合；十二宮像西方整宮制更可能是各自從「一年約十二個月圓」收斂出來的，唐宋交流是真的，但直接影響紫微十二宮的證據不足。<br><br>
+      <b>最佳視角（v23）：</b>驗算過「盤上七星從某個角度投影會不會變成北斗形」：不會。真實北斗七星互相之間最遠只有 25.7°，擠在北天一小片；盤上這七顆星散開 166.5°（命盤模式）甚至 180°（天文模式），破軍（子）和廉貞（午）幾乎在球的兩對面。把所有觀測角度掃過、再用 Procrustes 對齊找最接近的投影，命盤模式最好是殘差 0.59，天文模式 0.60（0 是完全一樣，隨機亂點約 0.87）——最好的角度也只是有點像。順序也對不上：繞著盤走是破軍→祿存→貪狼／文曲→巨門→廉貞→武曲，沿著斗走卻是貪狼→巨門→祿存→文曲→廉貞→武曲→破軍。「最接近北斗的視角」按鈕跳到那個最好的角度（命盤方位 118.5°／仰角 −17°，天文方位 308.8°／仰角 −29.5°）；「北斗正面視角」從北斗星群的形心方向看（方位 186°／仰角 56.5°），藍色小點就是肉眼看到的斗形，同一角度下盤上的星散在各處，對照最清楚。<br><br>
+      <b>十二宮名（v24）：</b>宮位圈現在每個地支下面多一個金字宮位名（命／兄／夫／子／財／疾／遷／交／官／田／福／父），跟著命宮走。修正：十二宮從命宮起是按地支逆行排，不是順數——命宮申時，丑是交友宮（紫微破軍）、卯是疾厄宮；之前版本說明裡寫反了，紙盤是對的。另加一個開關：天文模式裡「顯示北斗／南斗實測位置」，藍／橘小點本來就只在天文模式出現，覺得畫面亂可以把它關掉，只看盤上的星。<br><br>
+      <b>標籤修正（v25）：</b>找到命盤模式還看得到北斗七星的原因了：圓點確實藏起來了，但名字沒藏——Three.js 的標籤渲染器只看標籤自己的開關，不看父群組，所以北斗／南斗 13 個名字和黃道 12 星座名字一直浮在命盤模式的畫面上。現在改成群組開關時連標籤一起關，命盤模式就乾淨了。另外「顯示北斗／南斗實測位置」預設改成不勾選，打開檔案預設看不到實測小點，想對照時再勾；按「最接近北斗的視角」或「北斗正面視角」會順便幫你打開。<br><br>
+      <b>安紫微借數法（v26）：</b>v20 的 ceil 公式錯了：它只在生日整除局數時對，有餘數時全錯（30 天 × 5 局共 150 組裡錯了 107 組）。1996 年 8 月 1 日午時（農曆六月十七，丙子年，命宮丑，土五局）就是一例：舊公式算出紫微巳，變成武曲貪狼坐命；正確借數法是商 3 餘 2，借 3（奇），寅起 4 宮得巳，逆退 3 宮 → 紫微寅，天機在丑坐命。1990 年的盤不受影響（24 整除 2，紫微丑，天同天梁坐命不變）。預設盤甲年正月初一子時也改了：火六局生日 1，借數法得紫微酉（初一生人火六局在酉），不再是寅；v31 又把預設換成庚辰年臘月初七子時，紫微戌。<br><br>
+      <b>天魁／天鉞依書（v27）：</b>對過書中 p.5、p.7 的六吉六煞排法，13 顆裡 11 顆本來就對，只有天魁、天鉞在庚、辛年不同。舊版庚是丑／未、辛是午／寅（辛採「六辛逢馬虎」對調）；書上是庚辛逢虎馬，兩年都是天魁寅、天鉞午，已經改成書中的排法。影響：庚年（例如你的 1990 年盤）天魁由丑移到寅、天鉞由未移到午；辛年天魁由午移到寅、天鉞由寅移到午；其餘八個天干不變。你的紙盤天魁本來就在寅，改完就對上了。另補正 v26 遺留的幾行預設盤說明：預設盤現為紫微戌（v31 起），主星廟 4 · 旺 5 · 平 2 · 陷 3（最亮天同巳、廉貞寅、貪狼申、巨門酉，最暗紫微戌、天相戌、天梁亥），天文模式子午線約 98°。<br><br>
+      <b>紫微垣垣牆（v28）：</b>天文模式加了紫微垣的兩列垣牆（金色小點＋連線，J2000 實測位置）：左垣八星左樞 ι 天龍至 少丞 23 仙后，右垣七星右樞 α 天龍（Thuban，約公元前 3000 年的北極星）至少丞 BK 鹿豹。兩垣在南面留一個開口（閊闔門，約 15°），北極星（勾陳一）與北斗七星在垣內，南斗六星在垣外（二十八宿斗宿）。開關在天文模式裡，預設顯示；「紫微垣俯瞰」按鈕從北極上方（方位 0°／仰角 75°）往下看，垣牆就是繞著北極的一圈。座標：右垣七星與 23 Cas 經 CDS Sesame 核對，其餘為標準 J2000 值；垣牆星距北極 15°–31°。<br><br>
+      <b>天文模式雙畫法（v29／v30）：</b>天文模式上方多了一個「天文模式畫法」選單，三種：<b>黃道</b>是現有畫法（14 主星全在黃道上，紫微以白色子午線虛線連北極星）；<b>極心</b>（預設）是紫微在北極點、其他星按系統分圈繞著北極——紫微系離北極 25°（在垣牆內）、天府系 45°、七吉 60°、六煞 75°，方位由落宮決定，命身標記跟著移到北極周圍的圈；<b>轉軌道</b>是把命盤模式的四條軌道（紫微傾角 20°、天府 −16°、七吉 0.18、六煞 −0.52，半徑統一 8.0）整組剛體轉到紫微在北極，星星之間的相對夾角完全不變。極心／轉軌道裡紫微就是北極星，不另放勾陳一、沒有子午線；四化光束三種畫法都有畫（v30 補齊：極心沿該星的赤緯圈照向目標宮位同一圈的 30° 段，轉軌道跟著整組軌道轉）。黃道、黃道十二宮、北斗／南斗、垣牆、上升在三種畫法都留著作對照。<br><br>
+      <b>宮位圈跟轉軌道＋新預設（v31）：</b>轉軌道畫法裡，十二宮位圈（地支＋宮位名的圓點圈）現在跟著整組轉過去，不再留在赤道上跟星分離；只在命宮變、畫法變、紫微變、傾角變時重建，拖其他滑桿不重建。預設盤換成 2001-01-01（陽曆）／庚辰年臘月初七子時（農曆）：命身同宮丑、火六局、紫微戌，主星廟 4 · 旺 5 · 平 2 · 陷 3。注意：2001-01-01 按農曆是臘月初七（己丑月），不是冬月；「戊子月」是八字（節氣）的月份（該日在冬至之後），農曆冬月裡沒有甲子日，所以預設用臘月。<br><br>
+      <b>實測連線＋歲差（v32）：</b>天文模式多兩樣對照。① 圖上星與實測星連線（預設開）：14 主星各拉一條青色虛線到它真正的星官位置（北斗七星藍點、南斗六星橘點、紫微對北極星勾陳一），中點標兩點的角距（度）。圖上位置是公式推出來的，實測位置是 J2000 恆星位置，兩者差多少一目了然——例如預設盤的貪狼、破軍差得最大。② 歲差年份滑桿（公元前 3000 年至公元 3000 年，預設 2000 年 J2000）：實測的北斗、南斗、垣牆、北極星繞黃道極轉，約 50.29"/年。拉到公元前 3000 年，右樞（Thuban）會走到北極附近（離北極約 1°），就是當時的北極星；勾陳一則離開北極約 27°。黃道、黃道十二宮、上升不跟著歲差走（它們是參考框架）。<br><br>
+      <b>三組時間同步（v34）：</b>畫面上有三組時間，以前各填各的，會互相矛盾。現在出生時間的陽曆和農曆是同一時刻，改一邊另一邊自動跟上：陽曆改日期，農曆的干支月日跟著變；農曆改月日或時辰，陽曆日期和時間跟著變（時辰取中點：子時 00:00、午時 12:00）。換算用內建農曆表（1900–2098 年，1900 年正月初一＝陽曆 1900-01-31；2001-01-01＝臘月初七、1990-02-19＝正月廿四、1996-08-01＝六月十七都對得上）。預設盤的陽曆時間因此從 14:00 改成 00:00（跟農曆子時一致；盤本身不變，仍是命身同宮丑、火六局、紫微戌），真實上升也從天蠍 224° 改成白羊約 4°。觀星時間是另外的（看實天空的時間，不是出生時間），預設是現在，按「現在」回到此刻，按「用出生時間」可以看出生那一刻的天空。閏月的日子會註明「按同月算」，因為本盤不分閏月。<br><br>
+      <b>命宮／身宮（v18）：</b>寅起正月順行至生月，再從該宮起子時——命宮逆數至生時，身宮順數至生時。算式：命宮＝（寅＋生月－生時）mod 12，身宮＝（寅＋生月＋生時）mod 12。預設盤正月子時，命身同在寅宮；子時或午時生人命身同宮。圖上金色八面體＋「命」字標在命宮，青色＋「身」字標在身宮；命盤模式標在赤道宮位圈上，天文模式標在黃道上。命身宮只由生月生時定，不隨紫微落宮變。<br><br>
+      <b>四化（v14，書中表 p.15）：</b>依生年天干定四顆星，虛線圓環圍繞該星：紅色是祿，粉紅色是權／科，藍色是忌；列表裡該星旁邊也有祿／權／科／忌的小標籤。預設甲年是廉貞祿（午）· 破軍權（子）· 武曲科（戌）· 太陽忌（亥）。<b>點選四化星</b>會從該星射出三道扇形光束，罩住它的三方四正宮位：本宮（星自己站的地方）＋ 三合（＋4、＋8 宮）＋ 對宮（＋6 宮），例如點廉貞祿（午）會照亮戌、寅、子三宮。每道光束是半透明的扇形面，頂點在該星，底邊張角 30°，扇面是豎起來的（包含光束方向與鉛直方向），不再躺在軌道平面上；光束顏色就是四化星的顏色（祿紅、權／科粉紅、忌藍），用加色混合、透明度 0.3，疊在暗背景上看得出顏色。扇面外框與宮位在軌道上的 30° 段各有一條同色虛線，標出光束的範圍與被照的那一段軌道。對宮的光束會橫過中間，但它是半透明的，只會淡淡地蓋住中央球體。面板會同時列出三個宮位裡的星名。再點一次或點空白處取消。只對四化星有效，點其他星會取消。天文模式點紫微時，黃道畫法光束從黃道上的紫微射向三方四正宮位（與命盤模式一樣，不再從北極射出）；極心畫法點紫微（乙年科、壬年權）時，紫微在北極點，目標改用紫微系圈 65°；轉軌道畫法光束跟著整組軌道轉，目標宮位仍在該星自己的軌道上。四化不改落宮、廟陷與統計，只標示哪顆星被「化」了；若七吉隱藏了（例如丙年文昌科），對應的圈不畫，文字仍列出四化。天文模式下圈和連線一樣跟著星走。這張表與通行四化表有 3 格不同，全在科：戊科是太陽（通行作右弼）、庚科與壬科都是天府（通行分別作太陰、左輔）；其餘 37 格相同。<br><br>
+      <b>自動旋轉已移除（v13）：</b>鏡頭不再自己慢慢轉，軌道線也不再緩轉，畫面停在你放下的角度，只隨你的拖曳與縮放動。天文模式的「地球自轉」是手動勾選的另外功能，不受影響。<br><br>
+      <b>直角與內外圈試驗結論：</b>紫微—天府分離角只有 0°／60°／120°／180°，永遠沒有 90°，重疊只在寅、申。殺破狼每對 120°，永遠等邊三角。紫微系內真正成直角的是太陽：太陽距紫微 −3 宮＝90°。軌道平面可以人為調到 90°（＋45°／－45° 或 －45°／＋45°），但那時星已不在同一條十二宮圓上。半徑可以不同——本版預設紫微 7.2（內圈）、天府 7.8（外圈），七吉 8.6、六煞 9.4——半徑只改星離球心的距離，不改方位角與赤緯，所以同宮的方位角仍然對得上。±45° 時同宮兩星的方位角確實相等（因為 cos(－45°)＝cos(＋45°)），但 3D 點並不重合：預設盤紫微／天府在寅相距 5.33，廉貞／天相在午相距 10.62，兩對都是上下鏡像（赤緯一正一負）。紫微星本身也不在北極：傾角 －45°、紫微在寅時，它的赤緯是 －20.7°，離天北極 110.7°，還在赤道以南；一條傾角 45° 的軌道最高只能到赤緯 45°（紫微系在午時），永遠到不了北極。天文模式裡北極星（勾陳一）是另外標的實測位置，紫微本身留在黃道落宮上，兩者以子午線虛線相連；斗數的紫微指「天極中央」這個位置概念，不是某一顆恆星——紫微垣是繞北極的一圈星官，勾陳一只是現今最亮的一顆；歲差約 26,000 年一圈，約三千年前北極星是天樞，勾陳一約近一千年才成為北極星。
+    </div>
+  </div>
+</div>
+
+<div class="controls-hint">拖曳旋轉 · 滾輪縮放</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+// ========== 資料定義 ==========
+const BRANCHES = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+const TIANFU_MAP = [4, 3, 2, 1, 0, 11, 10, 9, 8, 7, 6, 5]; // index: 紫微index → 天府index
+const ZIWEI_OFFSETS = { '紫微': 0, '天機': -1, '太陽': -3, '武曲': -4, '天同': -5, '廉貞': -8 };
+const TIANFU_OFFSETS = { '天府': 0, '太陰': 1, '貪狼': 2, '巨門': 3, '天相': 4, '天梁': 5, '七殺': 6, '破軍': 10 };
+
+// 廟陷表（子丑寅卯辰巳午未申酉戌亥順序），十四主星＋七吉六煞適用。
+// 書中星曜廟陷表（用戶所拍 p.94，上表十四主星＋擎羊／祿存／天馬，下表七吉六煞）。
+// 等級只用廟／旺／平／陷，另有一格「地」（天梁酉，按得地計）；'' 表示書中該格留空，無等級。
+// 註：天馬也在上表，但本盤不排天馬，故不列入；天虛／天哭／天姚／天刑／天喜／紅鸞亦在下表，本盤不排，故不列入。
+const MIAO_XIAN_BOOK = {
+  '紫微': ['平','廟','廟','旺','陷','旺','廟','廟','旺','平','陷','旺'],
+  '天機': ['廟','陷','旺','旺','廟','平','廟','陷','平','旺','廟','平'],
+  '太陽': ['陷','陷','旺','廟','廟','平','廟','平','陷','陷','陷','陷'],
+  '武曲': ['旺','廟','陷','陷','廟','平','旺','廟','平','旺','廟','平'],
+  '天同': ['旺','陷','陷','廟','平','廟','陷','陷','旺','平','平','廟'],
+  '廉貞': ['平','旺','廟','陷','旺','陷','平','廟','廟','平','旺','陷'],
+  '天府': ['廟','廟','廟','平','廟','平','旺','廟','平','陷','廟','旺'],
+  '太陰': ['廟','廟','陷','陷','陷','陷','陷','平','平','旺','旺','廟'],
+  '貪狼': ['旺','廟','平','旺','廟','陷','旺','廟','廟','平','廟','陷'],
+  '巨門': ['旺','旺','廟','廟','平','平','旺','陷','廟','廟','旺','旺'],
+  '天相': ['廟','廟','廟','陷','旺','平','旺','陷','廟','陷','陷','平'],
+  '天梁': ['廟','旺','廟','廟','旺','陷','廟','旺','廟','地','旺','陷'],
+  '七殺': ['旺','廟','廟','陷','旺','平','旺','旺','廟','陷','廟','平'],
+  '破軍': ['廟','旺','陷','旺','旺','陷','廟','廟','陷','陷','旺','平'],
+  '祿存': ['旺','','廟','旺','','廟','旺','','廟','旺','','廟'],
+  '天魁': ['旺','旺','','廟','','','廟','','','','','旺'],
+  '天鉞': ['','','旺','','','旺','','旺','廟','廟','',''],
+  '左輔': ['旺','廟','廟','陷','廟','平','旺','廟','平','陷','廟','陷'],
+  '右弼': ['廟','廟','旺','陷','廟','平','旺','廟','陷','陷','廟','平'],
+  '文昌': ['旺','廟','陷','平','旺','陷','廟','平','旺','廟','陷','旺'],
+  '文曲': ['廟','廟','平','旺','廟','廟','陷','旺','平','廟','陷','旺'],
+  '擎羊': ['陷','廟','','陷','廟','','平','廟','','陷','廟',''],
+  '陀羅': ['','廟','陷','','廟','陷','','廟','陷','','廟','陷'],
+  '火星': ['平','旺','廟','平','陷','旺','廟','陷','陷','陷','廟','平'],
+  '鈴星': ['陷','陷','廟','廟','旺','旺','廟','旺','旺','陷','廟','廟'],
+  '地空': ['平','陷','陷','平','陷','廟','廟','平','廟','廟','陷','陷'],
+  '地劫': ['陷','陷','平','平','陷','陷','廟','平','廟','平','平','旺']
+};
+function miaoTable() { return MIAO_XIAN_BOOK; }
+function miaoTableName() { return '書中星曜廟陷表（p.94）'; }
+const MIAO_SIZE = { '廟': 1.15, '旺': 1.08, '得': 1.0, '利': 0.97, '平': 0.92, '地': 0.95, '不': 0.88, '陷': 0.82 };
+// 廟陷光暗：e = 自發光強度，g = 光暈透明度，l = 標籤不透明度。只改視覺亮度，不改落宮與大小規則。
+const MIAO_BRIGHT = {
+  '廟': { e: 2.2, g: 0.65, l: 1 },
+  '旺': { e: 1.7, g: 0.5, l: 0.95 },
+  '得': { e: 1.5, g: 0.42, l: 0.9 },
+  '利': { e: 1.3, g: 0.35, l: 0.9 },
+  '地': { e: 1.4, g: 0.38, l: 0.9 },
+  '平': { e: 1.1, g: 0.3, l: 0.85 },
+  '不': { e: 0.8, g: 0.18, l: 0.7 },
+  '陷': { e: 0.55, g: 0.12, l: 0.55 }
+};
+const MIAO_BRIGHT_DEFAULT = { e: 1.1, g: 0.3, l: 1 };
+// 光暈強度滑桿（0–2×），同時乘上每級的光暈透明度與光暈半徑。
+// v10 只改透明度、半徑固定 1.7×/2.7×，所以拉到 2× 並不會真的變大；v11 補上半徑縮放。
+// glowScale：1× 時 = 1.0（與 v10 完全相同），2× 時 = 1.3，0× 時 = 0.7（但透明度為 0，光暈不可見）。
+let glowStrength = 1;
+
+// 四化表（書中 p.15，依生年天干）：每行 [祿, 權, 科, 忌]。
+// 注意與通行表有 3 格不同，全在科：戊科太陽（通行作右弼）、庚科天府（通行作太陰）、壬科天府（通行作左輔）。
+// 其餘 37 格與通行表相同；右弼、左輔在這張表從不化，太陰在這張表從不化科。
+const SI_HUA = {
+  0: ['廉貞','破軍','武曲','太陽'], // 甲
+  1: ['天機','天梁','紫微','太陰'], // 乙
+  2: ['天同','天機','文昌','廉貞'], // 丙
+  3: ['太陰','天同','天機','巨門'], // 丁
+  4: ['貪狼','太陰','太陽','天機'], // 戊
+  5: ['武曲','貪狼','天梁','文曲'], // 己
+  6: ['太陽','武曲','天府','天同'], // 庚
+  7: ['巨門','太陽','文曲','文昌'], // 辛
+  8: ['天梁','紫微','天府','武曲'], // 壬
+  9: ['破軍','巨門','太陰','貪狼']  // 癸
+};
+const SI_HUA_LABEL = ['祿','權','科','忌'];
+let currentSihua = {}; // 星名 → 祿/權/科/忌（當年生年天干）
+// 四化圈顏色：祿紅、權／科粉紅、忌藍。
+const SIHUA_RING_COLOR = { '祿': 0xff5555, '權': 0xff9ec4, '科': 0xff9ec4, '忌': 0x55aaff };
+let palaceStars = {}; // 宮位 index → 該宮已畫出的星名（點選四化星時，面板列出三方四正宮位裡的星）
+let clickableSihua = []; // 可點選的四化星：{mesh, name, idx, radius, tilt, isPole, group, pos, sihua, color}
+let astroRotQuat = null; // v30：轉軌道畫法的旋轉四元數（updateStars 算出，光束函數共用）。
+let geocentricActive = false; // v33：地心視角是否啟用（鏡頭在球心向外看，animate 跳過 OrbitControls.update）
+let savedCamPos = null; // v33：進地心視角前存下的球外鏡頭位置，退出時還原
+let savedFov = null; // v33：進地心視角前存下的視角（50°），地心視角用 70°，退出時還原
+let lastGeoKey = 'off'; // v33：地心視角狀態鍵（off/north/south），變了才動鏡頭，拖滑桿不重置視角
+let selectedSihua = null; // 目前點選的四化星（null = 未選）
+
+// 七吉六煞：以年干 / 年支 / 生月 / 生時為準
+// 年干順序：甲乙丙丁戊己庚辛壬癸
+const LU_CUN   = [2, 3, 5, 6, 5, 6, 8, 9, 11, 0]; // 祿存
+const TIAN_KUI = [1, 0, 11, 11, 1, 0, 2, 2, 3, 3]; // 天魁（書中 p.5 貴人方）：甲丑 乙子 丙亥 丁亥 戊丑 己子 庚寅 辛寅 壬卯 癸卯
+const TIAN_YUE = [7, 8, 9, 9, 7, 8, 6, 6, 5, 5]; // 天鉞（書中 p.5 貴人方）：甲未(7) 乙申(8) 丙酉(9) 丁酉(9) 戊未(7) 己申(8) 庚午(6) 辛午(6) 壬巳(5) 癸巳(5)
+// 火星 / 鈴星子時起點（年支三合組）：[火星, 鈴星]
+const HUO_LING_START = {
+  'yinwu-xu': [1, 3],   // 寅午戌：丑 / 卯
+  'shenzi-chen': [2, 10], // 申子辰：寅 / 戌
+  'siyou-chou': [3, 10],  // 巳酉丑：卯 / 戌
+  'haimao-wei': [9, 10]   // 亥卯未：酉 / 戌
+};
+function huoLingGroup(yearBranch) {
+  if ([2, 6, 10].includes(yearBranch)) return 'yinwu-xu';
+  if ([8, 0, 4].includes(yearBranch)) return 'shenzi-chen';
+  if ([5, 9, 1].includes(yearBranch)) return 'siyou-chou';
+  return 'haimao-wei';
+}
+function mod12(n) { return ((n % 12) + 12) % 12; }
+
+function computeAux(yearStem, yearBranch, month0, hour) {
+  const luCun = LU_CUN[yearStem];
+  const [huoStart, lingStart] = HUO_LING_START[huoLingGroup(yearBranch)];
+  const ji = {
+    '祿存': luCun,
+    '天魁': TIAN_KUI[yearStem],
+    '天鉞': TIAN_YUE[yearStem],
+    '左輔': mod12(month0 + 4),      // 辰起正月順行
+    '右弼': mod12(10 - month0),     // 戌起正月逆行
+    '文昌': mod12(10 - hour),       // 戌(10)起子時逆行：子戌 丑酉 寅申 卯未 辰午 巳巳 午辰 未卯 申寅 酉丑 戌子 亥亥
+    '文曲': mod12(hour + 4)         // 辰起子時順行
+  };
+  const sha = {
+    '擎羊': mod12(luCun + 1),
+    '陀羅': mod12(luCun - 1),
+    '火星': mod12(huoStart + hour),
+    '鈴星': mod12(lingStart + hour),
+    '地空': mod12(11 - hour),       // 亥起子時逆行
+    '地劫': mod12(11 + hour)        // 亥起子時順行
+  };
+  return { ji, sha };
+}
+
+// ========== Three.js 場景 ==========
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050510);
+scene.fog = new THREE.FogExp2(0x050510, 0.015);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(0, 8, 18);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+container.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(window.innerWidth, window.innerHeight);
+labelRenderer.domElement.style.position = 'absolute';
+labelRenderer.domElement.style.top = '0';
+labelRenderer.domElement.style.pointerEvents = 'none';
+labelRenderer.domElement.style.zIndex = '0'; // 與 #canvas-container 的 z-index:0 配合，把標籤鎖在畫布層內
+container.appendChild(labelRenderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.minDistance = 8;
+controls.maxDistance = 40;
+controls.autoRotate = false; // 已移除自動旋轉：鏡頭不再自己慢慢轉，畫面停在你放下的角度。
+
+const ambient = new THREE.AmbientLight(0x404060, 0.6);
+scene.add(ambient);
+const dirLight = new THREE.DirectionalLight(0xfff0d0, 1.2);
+dirLight.position.set(5, 10, 7);
+scene.add(dirLight);
+const pointLight = new THREE.PointLight(0x8866ff, 0.8, 50);
+pointLight.position.set(-5, 3, -5);
+scene.add(pointLight);
+
+const coreGeo = new THREE.SphereGeometry(2.2, 64, 64);
+const coreMat = new THREE.MeshStandardMaterial({ color: 0x1a1530, emissive: 0x2a1a40, emissiveIntensity: 0.3, metalness: 0.4, roughness: 0.6 });
+scene.add(new THREE.Mesh(coreGeo, coreMat));
+
+const equatorCurve = new THREE.EllipseCurve(0, 0, 6.5, 6.5, 0, 2 * Math.PI, false, 0);
+const equatorPoints = equatorCurve.getPoints(128);
+const equatorGeo = new THREE.BufferGeometry().setFromPoints(equatorPoints.map(p => new THREE.Vector3(p.x, 0, p.y)));
+scene.add(new THREE.Line(equatorGeo, new THREE.LineBasicMaterial({ color: 0x4a4060, transparent: true, opacity: 0.5 })));
+
+const palaceGroup = new THREE.Group();
+scene.add(palaceGroup);
+// 十二宮名（單字）：從命宮起按地支逆行（v24 修正：十二宮是逆排，不是順數；命宮申時丑是交友宮，卯是疾厄宮）。
+const PALACE_NAMES = ['命','兄','夫','子','財','疾','遷','交','官','田','福','父'];
+let lastPalaceMing = -1; // 只在命宮變動時重建宮位標籤，拖滑桿不重建
+let lastPalaceRotKey = ''; // v31：轉軌道畫法的宮位圈旋轉鍵（畫法／紫微／傾角變了才重建）
+function createPalaceMarkers(mingGong, rotQuatOrNull = null) {
+  while (palaceGroup.children.length) {
+    const c = palaceGroup.children[0];
+    if (c.element) c.element.remove();
+    if (c.geometry) c.geometry.dispose();
+    if (c.material) c.material.dispose();
+    palaceGroup.remove(c);
+  }
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2 - Math.PI / 2;
+    // v31：轉軌道畫法裡，宮位圈跟著整組轉過去（不然宮位圈跟星分離、看不清楚）。
+    // 位置先算赤道圈上的點，再用同一組旋轉轉過去；標籤沿同一方向外移、抬高。
+    const v = new THREE.Vector3(Math.cos(angle) * 6.5, 0, Math.sin(angle) * 6.5);
+    if (rotQuatOrNull) v.applyQuaternion(rotQuatOrNull);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), new THREE.MeshBasicMaterial({ color: 0x8a7a60 }));
+    dot.position.copy(v);
+    palaceGroup.add(dot);
+    const div = document.createElement('div');
+    div.style.textAlign = 'center';
+    div.innerHTML = `${BRANCHES[i]}<br><span style="font-size:11px;color:#e8c96a">${PALACE_NAMES[(mingGong - i + 12) % 12]}</span>`;
+    div.style.color = '#c8b890';
+    div.style.fontSize = '13px';
+    div.style.fontWeight = '600';
+    div.style.textShadow = '0 0 6px #000';
+    const label = new CSS2DObject(div);
+    const lv = v.clone().multiplyScalar(1.12); lv.y += 0.3;
+    label.position.copy(lv);
+    palaceGroup.add(label);
+  }
+  lastPalaceMing = mingGong;
+}
+createPalaceMarkers(1); // 預設盤命宮丑（v31 起）；updateStars 會在命宮變動時重建
+
+const starsGroup = new THREE.Group(); scene.add(starsGroup);
+const mingShenGroup = new THREE.Group(); scene.add(mingShenGroup); // 命身宮標記（獨立群組，方便隨生月生時重建）
+const jiGroup = new THREE.Group(); scene.add(jiGroup);
+const shaGroup = new THREE.Group(); scene.add(shaGroup);
+
+function createOrbit(radius, tilt, color, opacity = 0.25) {
+  const curve = new THREE.EllipseCurve(0, 0, radius, radius, 0, 2 * Math.PI, false, 0);
+  const pts = curve.getPoints(100).map(p => {
+    const v = new THREE.Vector3(p.x, 0, p.y);
+    v.applyAxisAngle(new THREE.Vector3(1, 0, 0), tilt);
+    return v;
+  });
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  return new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+}
+// 命盤模式的軌道本來是平放的圓，再繞 X 軸傾斜；改成平放後用 rotation.x 控制，
+// 滑桿才能即時改傾角。20° ≈ 0.35 rad，−16° ≈ −0.28 rad，就是 v3 的原值。
+let ziweiTiltDeg = 20, tianfuTiltDeg = -16;
+let ziweiRadius = 7.2, tianfuRadius = 7.8;
+const ziweiOrbit = createOrbit(7.2, 0, 0xaa66ff, 0.3);
+const tianfuOrbit = createOrbit(7.8, 0, 0xf0c060, 0.3);
+ziweiOrbit.rotation.x = ziweiTiltDeg * Math.PI / 180;
+tianfuOrbit.rotation.x = tianfuTiltDeg * Math.PI / 180;
+const jiOrbit = createOrbit(8.6, 0.18, 0x2fd68a, 0.28);
+const shaOrbit = createOrbit(9.4, -0.52, 0xff5a5a, 0.28);
+scene.add(ziweiOrbit); scene.add(tianfuOrbit); scene.add(jiOrbit); scene.add(shaOrbit);
+// 天文模式：黃道（金色），與天赤道夾角 23.44° = 0.4091 rad
+const OBLIQUITY = 23.44 * Math.PI / 180;
+// v22 修正：v4–v21 的黃道傾角符號反了——巨蟹（夏至點）落在天赤道以南，真實夏至點應在北（赤緯 +23.44°）。
+// 黃道一律用 -OBLIQUITY，夏至點回北、冬至點回南，與實測天球一致；命盤模式的四條符號軌道不受影響。
+// v31 起預設盤紫微為戌（赤緯約 −8°、離北極約 98°）；v26–v30 預設紫微酉赤緯約 0°、離北極約 90°；舊預設紫微寅赤緯 −11.5°、離北極 101.5°（v21 寫的 +11.5°/78.5°是鏡像錯的）。
+const ECLIPTIC_TILT = -OBLIQUITY;
+const eclipticOrbit = createOrbit(8.0, ECLIPTIC_TILT, 0xffd700, 0.55);
+eclipticOrbit.visible = false;
+scene.add(eclipticOrbit);
+const zodiacGroup = new THREE.Group(); scene.add(zodiacGroup); zodiacGroup.visible = false;
+const poleMarker = new THREE.Mesh(
+  new THREE.SphereGeometry(0.22, 16, 16),
+  new THREE.MeshBasicMaterial({ color: 0xffffff })
+);
+poleMarker.position.set(0.09, 8.0, 0.05); // 勾陳一離真北極約 0.74°，圖上約 0.1 單位，幾乎在極點 poleMarker.visible = false; scene.add(poleMarker);
+
+// ---------- v22：實測恆星原型（J2000）與真實上升 ----------
+// 14 主星都有真實星官原型：北斗七星（7）＋南斗六星（6）＋紫微（北極星，1）。
+// 北斗七星用 J2000 實測座標；南斗六星用 J2000 近似座標（±0.5°，形狀正確），
+// 排序依星官序斗一–斗六（天府φ、天梁λ、天機μ、天同σ、天相τ、七殺ζ Sgr），不是道教六司序（反向）。
+// 位置 = R·(cosδ·cosα, sinδ, cosδ·sinα)：+Y 為天北極，春分點（卯）在 +X，赤經自春分點起算。
+const DIPPER_NORTH = [ // [斗數名, 星官名, 赤經°, 赤緯°]
+  ['貪狼', '天樞', 165.92, 61.75], ['巨門', '天璇', 165.46, 56.38], ['祿存', '天璣', 178.46, 53.69],
+  ['文曲', '天權', 183.86, 57.03], ['廉貞', '玉衡', 193.51, 55.96], ['武曲', '開陽', 200.98, 54.93],
+  ['破軍', '搖光', 206.88, 49.31],
+];
+const DIPPER_SOUTH = [ // [斗數名, 星官序, 赤經°, 赤緯°]（近似座標）
+  ['天府', '斗一', 281.41, -26.98], ['天梁', '斗二', 276.99, -25.42], ['天機', '斗三', 273.44, -21.05],
+  ['天同', '斗四', 283.81, -26.29], ['天相', '斗五', 286.73, -27.67], ['七殺', '斗六', 285.65, -29.87],
+];
+function radecPosition(raDeg, decDeg, radius) {
+  const ra = raDeg * Math.PI / 180, dec = decDeg * Math.PI / 180;
+  return new THREE.Vector3(Math.cos(dec) * Math.cos(ra) * radius, Math.sin(dec) * radius, Math.cos(dec) * Math.sin(ra) * radius);
+}
+// v32：實測星登錄表（歲差用）＋歲差函數。
+// 歲差約 50.29"/年，繞黃道極轉；角度 = -50.29" × (年 - 2000)。
+// 驗證（Python Rodrigues）：公元前 3000 年轉 -69.85°，Thuban 離北極約 1.0°（即當時北極星），Polaris 離北極約 27°；轉 +69.85° 則 Thuban 離北極 43.7°，是錯的方向。
+const REAL_STARS = []; // {name, ra, dec, group, kind} kind: 'dipper' 北斗/南斗 | 'wall' 垣牆
+const REAL_LINES = []; // {line, list} list: [[名, 副名, ra, dec], ...]（北斗/南斗/垣牆連線）
+const POLARIS_RA = 37.95, POLARIS_DEC = 89.26; // 勾陳一 J2000
+const ECLIPTIC_POLE_AXIS = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), ECLIPTIC_TILT);
+function precessVec(v, year) {
+  const ang = -50.29 * (year - 2000) / 3600 * Math.PI / 180;
+  return v.clone().applyAxisAngle(ECLIPTIC_POLE_AXIS, ang);
+}
+// v25：CSS2DRenderer 只看標籤自己的 .visible，不看父群組——群組隱藏時標籤仍會浮在畫面上。
+// 實測：命盤模式下 dipperGroup.visible=false，但 13 個北斗／南斗標籤全還顯示著，黃道 12 星座標籤也一樣，
+// 這就是命盤模式還看得到北斗七星的原因（圓點已隱藏，名字沒藏）。所以帶標籤的群組開關時要連同裡面的 CSS2DObject 一起設。
+function setGroupVisible(group, v) {
+  group.visible = v;
+  group.traverse(o => { if (o.isCSS2DObject) o.visible = v; });
+}
+const dipperGroup = new THREE.Group(); scene.add(dipperGroup); dipperGroup.visible = false;
+const ascGroup = new THREE.Group(); scene.add(ascGroup); ascGroup.visible = false;
+// 上升星座（真實）：陽曆出生日期＋時間（香港，UTC+8，22.32°N 114.15°E）。
+// 儒略日（Meeus）→ 格林威治恆星時 → 地方恆星時 → 上升黃經 λ = atan2(-cosθ, tanφ·sinε + sinθ·cosε)。
+function julianDay(y, mo, d, utHours) {
+  if (mo <= 2) { y -= 1; mo += 12; }
+  const A = Math.floor(y / 100);
+  const B = 2 - A + Math.floor(A / 4);
+  return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (mo + 1)) + d + B - 1524.5 + utHours / 24;
+}
+// v33：香港地方恆星時（小時，0–24），上升與觀星地平線共用同一算法。
+function localSiderealHours(dateStr, timeStr) {
+  if (!dateStr || !timeStr) return null;
+  const dp = dateStr.split('-'), tp = timeStr.split(':');
+  if (dp.length !== 3 || tp.length < 2) return null;
+  const y = +dp[0], mo = +dp[1], d = +dp[2], hh = +tp[0], mm = +tp[1];
+  if (!y || !mo || !d || isNaN(hh) || isNaN(mm)) return null;
+  const utHours = hh + mm / 60 - 8; // 香港 UTC+8
+  const jd = julianDay(y, mo, d, utHours);
+  const gmst = (((18.697374558 + 24.06570982441908 * (jd - 2451545.0)) % 24) + 24) % 24;
+  return (((gmst + 114.15 / 15) % 24) + 24) % 24;
+}
+function ascendantLongitude(dateStr, timeStr) {
+  const lst = localSiderealHours(dateStr, timeStr);
+  if (lst === null) return null;
+  const theta = lst * 15 * Math.PI / 180;
+  const phi = 22.32 * Math.PI / 180;
+  const lam = Math.atan2(-Math.cos(theta), Math.tan(phi) * Math.sin(OBLIQUITY) + Math.sin(theta) * Math.cos(OBLIQUITY)) * 180 / Math.PI;
+  return ((lam % 360) + 360) % 360;
+}
+// v34：陽曆↔農曆換算（出生時間同步用）。農曆表 LUNAR_INFO：1900–2098 年，
+// 由 Python lunardate 生成並與經典表核對（1900 年 0x04bd8 相符；2001-01-01=臘月初七、
+// 1990-02-19=正月廿四、1996-08-01=六月十七皆相符）。
+// 編碼：低 4 位＝閏月（0＝無），0x10000 位＝閏月大月（30 日），
+// 0x8000→0x10（第 15→4 位）＝正月至臘月是否大月（1＝30 日）。
+// 基準：1900-01-31（陽曆）＝ 1900 年正月初一。
+const LUNAR_INFO = [0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,0x06566,0x0d4a0,0x0ea50,0x16a95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,0x06ca0,0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0,0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x05ac0,0x0ab60,0x096d5,0x092e0,0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06aa0,0x1a6c4,0x0aae0,0x092e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a2d0,0x0d150];
+function lunarLeapMonth(y) { return LUNAR_INFO[y - 1900] & 0xf; }
+function lunarMonthDays(y, m) { return (LUNAR_INFO[y - 1900] & (0x10000 >> m)) ? 30 : 29; }
+function lunarLeapDays(y) { return (LUNAR_INFO[y - 1900] & 0x10000) ? 30 : 29; }
+function lunarYearDays(y) {
+  let s = 0;
+  for (let m = 1; m <= 12; m++) s += lunarMonthDays(y, m);
+  const lm = lunarLeapMonth(y);
+  if (lm) s += lunarLeapDays(y);
+  return s;
+}
+function _daysFromCivil(y, m, d) {
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1900, 0, 31)) / 86400000);
+}
+function _civilFromDays(off) {
+  const dt = new Date(Date.UTC(1900, 0, 31) + off * 86400000);
+  return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+}
+function solarToLunar(y, m, d) {
+  let off = _daysFromCivil(y, m, d);
+  if (off < 0) return null;
+  let ly = 1900;
+  while (ly <= 2098 && off >= lunarYearDays(ly)) { off -= lunarYearDays(ly); ly++; }
+  if (ly > 2098) return null;
+  const lm0 = lunarLeapMonth(ly);
+  for (let mo = 1; mo <= 12; mo++) {
+    const md = lunarMonthDays(ly, mo);
+    if (off < md) return { ly, lm: mo, ld: off + 1, isLeap: false };
+    off -= md;
+    if (mo === lm0) {
+      const lmd = lunarLeapDays(ly);
+      if (off < lmd) return { ly, lm: mo, ld: off + 1, isLeap: true };
+      off -= lmd;
+    }
+  }
+  return null;
+}
+function lunarToSolar(ly, lm, ld, isLeap) {
+  if (ly < 1900 || ly > 2098 || lm < 1 || lm > 12 || ld < 1) return null;
+  let off = 0;
+  for (let y = 1900; y < ly; y++) off += lunarYearDays(y);
+  const lm0 = lunarLeapMonth(ly);
+  for (let mo = 1; mo < lm; mo++) {
+    off += lunarMonthDays(ly, mo);
+    if (mo === lm0) off += lunarLeapDays(ly);
+  }
+  if (isLeap) off += lunarMonthDays(ly, lm);
+  const maxDay = isLeap ? lunarLeapDays(ly) : lunarMonthDays(ly, lm);
+  if (ld > maxDay) ld = maxDay;
+  off += ld - 1;
+  return _civilFromDays(off);
+}
+function lunarYearStemBranch(ly) {
+  const idx = ((ly - 4) % 60 + 60) % 60;
+  return { stem: idx % 10, branch: idx % 12 };
+}
+function _indexFromStemBranch(stem, branch) {
+  for (let i = 0; i < 60; i++) if (i % 10 === stem && i % 12 === branch) return i;
+  return -1;
+}
+// 時辰換算：子時 23–01，丑 01–03，…，午 11–13，…；陽曆時間取該時辰的中點（子 00:00、午 12:00）。
+function solarHourToShiChen(hh) { return Math.floor(((hh + 1) % 24) / 2); }
+function shiChenToSolarHour(h) { return (h * 2) % 24; }
+// v34：出生時間同步。陽曆（日期＋時間）與農曆（干支＋月日＋時辰）是同一時刻，
+// 改一邊另一邊自動跟上。currentLunarYear 記住農曆年份（干支 60 年一循環，選單只給干支）。
+let currentLunarYear = 2000; // 預設 2000（庚辰），與預設盤一致
+let syncingTime = false;
+function syncLunarFromSolar() {
+  if (syncingTime) return;
+  const ds = document.getElementById('birthDateSolar').value;
+  const ts = document.getElementById('birthTimeSolar').value;
+  if (!ds) return;
+  const dp = ds.split('-');
+  const res = solarToLunar(+dp[0], +dp[1], +dp[2]);
+  if (!res) return; // 超出農曆表範圍（1900–2098），不動
+  syncingTime = true;
+  currentLunarYear = res.ly;
+  const sb = lunarYearStemBranch(res.ly);
+  document.getElementById('yearStem').value = String(sb.stem);
+  document.getElementById('yearBranch').value = String(sb.branch);
+  document.getElementById('birthMonth').value = String(res.lm - 1);
+  document.getElementById('birthDay').value = String(res.ld);
+  const leapEl = document.getElementById('leapNote');
+  if (leapEl) leapEl.textContent = res.isLeap ? ('此日是閏' + '正二三四五六七八九十冬臘'.charAt(res.lm - 1) + '月，盤上按同月算（本盤不分閏月）。') : '';
+  if (ts) {
+    const hh = +ts.split(':')[0];
+    if (!isNaN(hh)) document.getElementById('birthHour').value = String(solarHourToShiChen(hh));
+  }
+  syncingTime = false;
+}
+function syncSolarFromLunar() {
+  if (syncingTime) return;
+  const stem = parseInt(document.getElementById('yearStem').value, 10);
+  const branch = parseInt(document.getElementById('yearBranch').value, 10);
+  const month0 = parseInt(document.getElementById('birthMonth').value, 10);
+  const day = parseInt(document.getElementById('birthDay').value, 10);
+  const hour = parseInt(document.getElementById('birthHour').value, 10);
+  if ([stem, branch, month0, day, hour].some(v => isNaN(v))) return;
+  const target = _indexFromStemBranch(stem, branch);
+  if (target < 0) return;
+  const r = ((currentLunarYear - 4) % 60 + 60) % 60;
+  let delta = ((target - r) % 60 + 60) % 60;
+  if (delta > 30) delta -= 60; // 取最近的那一輪（±30 年內）
+  const ly = currentLunarYear + delta;
+  if (ly < 1900 || ly > 2098) return;
+  const lm = month0 + 1;
+  let dd = day;
+  const maxDay = lunarMonthDays(ly, lm);
+  if (dd > maxDay) { dd = maxDay; document.getElementById('birthDay').value = String(dd); }
+  const s = lunarToSolar(ly, lm, dd, false);
+  if (!s) return;
+  syncingTime = true;
+  currentLunarYear = ly;
+  const pad = n => String(n).padStart(2, '0');
+  document.getElementById('birthDateSolar').value = s.y + '-' + pad(s.m) + '-' + pad(s.d);
+  document.getElementById('birthTimeSolar').value = pad(shiChenToSolarHour(hour)) + ':00';
+  const leapEl = document.getElementById('leapNote');
+  if (leapEl) leapEl.textContent = '';
+  syncingTime = false;
+}
+// v34：觀星時間（看實天空的時間，與出生時間是兩回事）。預設是現在（香港時間）。
+function _nowHongKong() {
+  const hk = new Date(Date.now() + 8 * 3600000);
+  const pad = n => String(n).padStart(2, '0');
+  return { date: hk.getUTCFullYear() + '-' + pad(hk.getUTCMonth() + 1) + '-' + pad(hk.getUTCDate()), time: pad(hk.getUTCHours()) + ':' + pad(hk.getUTCMinutes()) };
+}
+function setObsToNow() {
+  const n = _nowHongKong();
+  document.getElementById('obsDate').value = n.date;
+  document.getElementById('obsTime').value = n.time;
+  updateStars();
+}
+function setObsToBirth() {
+  const ds = document.getElementById('birthDateSolar').value;
+  const ts = document.getElementById('birthTimeSolar').value;
+  if (ds) document.getElementById('obsDate').value = ds;
+  if (ts) document.getElementById('obsTime').value = ts;
+  updateStars();
+}
+
+// 北斗七星＋南斗六星只畫一次（位置不隨生辰變），天文模式才顯示。
+{
+  const mkReal = (name, sub, ra, dec, color) => {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), new THREE.MeshBasicMaterial({ color })));
+    const div = document.createElement('div');
+    div.textContent = `${name}·${sub}`;
+    div.style.color = '#ffffff'; div.style.fontSize = '10px'; div.style.fontWeight = '600';
+    div.style.textShadow = '0 0 6px #000'; div.style.whiteSpace = 'nowrap';
+    const lab = new CSS2DObject(div);
+    lab.position.set(0, 0.32, 0);
+    g.add(lab);
+    g.position.copy(radecPosition(ra, dec, 8.0));
+    REAL_STARS.push({ name, ra, dec, group: g, kind: 'dipper' }); // v32：歲差登錄
+    return g;
+  };
+  const link = (list, color) => {
+    const pts = list.map(([, , ra, dec]) => radecPosition(ra, dec, 8.0));
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 }));
+    dipperGroup.add(ln);
+    REAL_LINES.push({ line: ln, list }); // v32：歲差時跟著重算
+  };
+  DIPPER_NORTH.forEach(([n, s, ra, dec]) => dipperGroup.add(mkReal(n, s, ra, dec, 0x9fd8ff)));
+  DIPPER_SOUTH.forEach(([n, s, ra, dec]) => dipperGroup.add(mkReal(n, s, ra, dec, 0xffd28a)));
+  link(DIPPER_NORTH, 0x9fd8ff);
+  link(DIPPER_SOUTH, 0xffd28a);
+}
+// v28：紫微垣垣牆——左垣八星、右垣七星（J2000 實測位置）。
+// 左垣（東蕃）：左樞 ι Dra、上宰 θ Dra、少宰 η Dra、上弼 ζ Dra、少弼 υ Dra、上衛 73 Dra、少衛 π Cep、少丞 23 Cas。
+// 右垣（西蕃）：右樞 α Dra（Thuban，約公元前 3000 年的北極星）、少尉 κ Dra、上輔 λ Dra、少輔 24 UMa、上衛 43 Cam、少衛 α Cam、上丞 BK Cam。
+// 兩垣在南面留一個開口（閊闔門，約 15°），北極星與北斗都在垣內，南斗在垣外（二十八宿斗宿）。
+// 座標：右垣七星與 23 Cas 經 CDS Sesame 核對（J2000），其餘為標準 J2000 值；兩垣星距北極 15°–31°，相鄰星距 4°–14°。
+const WALL_LEFT = [ // [垣牆名, 西星, 赤經°, 赤緯°]
+  ['左樞', 'ι Dra', 231.23, 58.97], ['上宰', 'θ Dra', 240.47, 58.57], ['少宰', 'η Dra', 246.00, 61.51],
+  ['上弼', 'ζ Dra', 257.20, 65.71], ['少弼', 'υ Dra', 275.89, 71.13], ['上衛', '73 Dra', 302.77, 74.45],
+  ['少衛', 'π Cep', 346.97, 75.39], ['少丞', '23 Cas', 11.94, 74.85],
+];
+const WALL_RIGHT = [ // [垣牆名, 西星, 赤經°, 赤緯°]
+  ['右樞', 'α Dra', 211.10, 64.38], ['少尉', 'κ Dra', 188.37, 69.79], ['上輔', 'λ Dra', 172.85, 69.33],
+  ['少輔', '24 UMa', 143.62, 69.83], ['上衛', '43 Cam', 103.43, 68.89], ['少衛', 'α Cam', 73.51, 66.34],
+  ['上丞', 'BK Cam', 50.00, 65.65],
+];
+// v29 極心畫法：各系統在北極周圍的圈（赤緯；紫微 90° 就是北極點本身）。
+// 紫微系離北極 25°（在垣牆內，垣牆到 31°），天府系 45°，七吉 60°，六煞 75°。
+const POLAR_DEC = {
+  '紫微': 90, '天機': 65, '太陽': 65, '武曲': 65, '天同': 65, '廉貞': 65,
+  '天府': 45, '太陰': 45, '貪狼': 45, '巨門': 45, '天相': 45, '天梁': 45, '七殺': 45, '破軍': 45,
+  '祿存': 30, '天魁': 30, '天鉞': 30, '左輔': 30, '右弼': 30, '文昌': 30, '文曲': 30,
+  '擎羊': 15, '陀羅': 15, '火星': 15, '鈴星': 15, '地空': 15, '地劫': 15,
+};
+const wallGroup = new THREE.Group(); scene.add(wallGroup); wallGroup.visible = false;
+// 紫微垣垣牆只畫一次（位置不隨生辰變），天文模式才顯示；金色小點＋連線，南面留開口。
+{
+  const mkWall = (name, sub, ra, dec) => {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.10, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffe9a8 })));
+    const div = document.createElement('div');
+    div.textContent = name;
+    div.style.color = '#ffe9a8'; div.style.fontSize = '10px'; div.style.fontWeight = '600';
+    div.style.textShadow = '0 0 6px #000'; div.style.whiteSpace = 'nowrap';
+    const lab = new CSS2DObject(div);
+    lab.position.set(0, 0.28, 0);
+    g.add(lab);
+    g.position.copy(radecPosition(ra, dec, 8.0));
+    REAL_STARS.push({ name, ra, dec, group: g, kind: 'wall' }); // v32：歲差登錄
+    return g;
+  };
+  const linkWall = (list) => {
+    const pts = list.map(([, , ra, dec]) => radecPosition(ra, dec, 8.0));
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: 0xc9a84c, transparent: true, opacity: 0.5 }));
+    wallGroup.add(ln);
+    REAL_LINES.push({ line: ln, list }); // v32：歲差時跟著重算
+  };
+  WALL_LEFT.forEach(([n, s, ra, dec]) => wallGroup.add(mkWall(n, s, ra, dec)));
+  WALL_RIGHT.forEach(([n, s, ra, dec]) => wallGroup.add(mkWall(n, s, ra, dec)));
+  linkWall(WALL_LEFT);
+  linkWall(WALL_RIGHT);
+}
+
+// v32：圖上星與實測星連線（A）＋歲差（B）。
+const realLinkGroup = new THREE.Group(); scene.add(realLinkGroup);
+let lastPrecYear = 2000; // 上次套用的歲差年份（J2000 預設，不重算）
+function updatePrecession(year) {
+  if (year === lastPrecYear) return;
+  lastPrecYear = year;
+  for (const s of REAL_STARS) s.group.position.copy(precessVec(radecPosition(s.ra, s.dec, 8.0), year));
+  for (const { line, list } of REAL_LINES) {
+    line.geometry.setFromPoints(list.map(([, , ra, dec]) => precessVec(radecPosition(ra, dec, 8.0), year)));
+  }
+  // 北極星（勾陳一）也跟著歲差走；標籤跟著往上 0.6
+  poleMarker.position.copy(precessVec(radecPosition(POLARIS_RA, POLARIS_DEC, 8.0), year));
+  if (poleMarker.userData.poleLabel) poleMarker.userData.poleLabel.position.copy(poleMarker.position).add(new THREE.Vector3(0, 0.6, 0));
+}
+function fmtPrecYear(y) {
+  return y < 0 ? `公元前 ${-y} 年` : (y === 2000 ? '公元 2000 年（J2000）' : `公元 ${y} 年`);
+}
+function updateRealLinks() {
+  while (realLinkGroup.children.length) {
+    const c = realLinkGroup.children[0];
+    if (c.element) c.element.remove();
+    if (c.geometry) c.geometry.dispose();
+    if (c.material) c.material.dispose();
+    realLinkGroup.remove(c);
+  }
+  const isAstro = document.getElementById('viewMode').value === 'astro';
+  if (!isAstro || !document.getElementById('showRealLinks').checked) return;
+  const findChart = (name) => {
+    for (const g of [starsGroup, jiGroup, shaGroup]) {
+      const f = g.children.find(c => c.userData && c.userData.name === name);
+      if (f) return f.position;
+    }
+    return null;
+  };
+  const addLink = (name, realPos) => {
+    const chartPos = findChart(name);
+    if (!chartPos || !realPos) return;
+    const a = chartPos.clone(), b = realPos.clone();
+    const ang = a.angleTo(b) * 180 / Math.PI;
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]),
+      new THREE.LineDashedMaterial({ color: 0x66d9e8, dashSize: 0.25, gapSize: 0.15, transparent: true, opacity: 0.7 }));
+    line.computeLineDistances();
+    realLinkGroup.add(line);
+    const div = document.createElement('div');
+    div.textContent = `${ang.toFixed(0)}°`;
+    div.style.color = '#7fd4e8'; div.style.fontSize = '10px'; div.style.fontWeight = '600';
+    div.style.textShadow = '0 0 6px #000'; div.style.whiteSpace = 'nowrap';
+    const lab = new CSS2DObject(div);
+    lab.position.copy(a.clone().add(b).multiplyScalar(0.5));
+    realLinkGroup.add(lab);
+  };
+  for (const s of REAL_STARS) if (s.kind === 'dipper') addLink(s.name, s.group.position);
+  addLink('紫微', poleMarker.position); // 紫微的實測原型是北極星（勾陳一）
+}
+
+// v33：香港地平線（天文模式專用）。
+// 地平圈是過球心、法線為天頂的大圓：天頂赤緯 = 香港緯度 22.32°，天頂赤經 = 地方恆星時。
+// 北點 = 天北極向天頂垂面的投影；東點 = 北 × 天頂。
+// 驗證（2001-01-01 00:00，子時）：上升點落在地平圈上（與天頂點積 0.0），在東點東側 1.8°——
+// 黃道傾斜，上升點本就不在正東；日出／日落的太陽位置也與此東點方向一致。
+// 高度 = 90° − 星與天頂的夾角；北極星高度 ≈ 緯度（勾陳一離真北極 0.74°，整夜在 21.6°–23.0° 之間擺動）。
+const horizonGroup = new THREE.Group(); scene.add(horizonGroup); horizonGroup.visible = false;
+function horizonZenith(dateStr, timeStr) {
+  const lst = localSiderealHours(dateStr, timeStr);
+  if (lst === null) return null;
+  return radecPosition(lst * 15, 22.32, 1);
+}
+function starAltitude(pos, zenith) {
+  return 90 - pos.clone().normalize().angleTo(zenith) * 180 / Math.PI;
+}
+function updateHorizon() {
+  const isAstro = document.getElementById('viewMode').value === 'astro';
+  const show = isAstro && document.getElementById('showHorizon').checked;
+  const obsEl = document.getElementById('obsSummary');
+  while (horizonGroup.children.length) {
+    const c = horizonGroup.children[0];
+    if (c.element) c.element.remove();
+    if (c.geometry) c.geometry.dispose();
+    if (c.material) c.material.dispose();
+    horizonGroup.remove(c);
+  }
+  if (!show) { setGroupVisible(horizonGroup, false); if (obsEl) obsEl.textContent = ''; return; }
+  const zenith = horizonZenith(document.getElementById('obsDate').value, document.getElementById('obsTime').value);
+  if (!zenith) { setGroupVisible(horizonGroup, false); if (obsEl) obsEl.textContent = '請填觀星日期與時間，顯示香港地平線。'; return; }
+  const north = new THREE.Vector3(0, 1, 0).addScaledVector(zenith, -zenith.y).normalize();
+  const east = new THREE.Vector3().crossVectors(north, zenith).normalize();
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(8, 64),
+    new THREE.MeshBasicMaterial({ color: 0x2a6a8a, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }));
+  disc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), zenith);
+  horizonGroup.add(disc);
+  const ringPts = [];
+  for (let i = 0; i < 128; i++) {
+    const a = i / 128 * 2 * Math.PI;
+    ringPts.push(north.clone().multiplyScalar(Math.cos(a) * 8).addScaledVector(east, Math.sin(a) * 8));
+  }
+  horizonGroup.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ringPts),
+    new THREE.LineBasicMaterial({ color: 0x6fb7d9, transparent: true, opacity: 0.6 })));
+  const mkDir = (txt, dir, color) => {
+    const div = document.createElement('div');
+    div.textContent = txt;
+    div.style.color = color; div.style.fontSize = '12px'; div.style.fontWeight = '700';
+    div.style.textShadow = '0 0 6px #000'; div.style.whiteSpace = 'nowrap';
+    const lab = new CSS2DObject(div);
+    lab.position.copy(dir.clone().multiplyScalar(8.7));
+    horizonGroup.add(lab);
+  };
+  mkDir('北', north, '#ffe9a8'); mkDir('東', east, '#cfe8ff');
+  mkDir('南', north.clone().negate(), '#cfe8ff'); mkDir('西', east.clone().negate(), '#cfe8ff');
+  setGroupVisible(horizonGroup, true);
+  // 該時刻地平線上的實測星數（用歲差後的實際位置算；北斗／南斗按星名分開數）。
+  const NORTH_NAMES = new Set(['貪狼', '巨門', '祿存', '文曲', '廉貞', '武曲', '破軍']);
+  const SOUTH_NAMES = new Set(['天府', '天梁', '天機', '天同', '天相', '七殺']);
+  let nUp = 0, sUp = 0, wUp = 0;
+  for (const s of REAL_STARS) {
+    if (starAltitude(s.group.position, zenith) <= 0) continue;
+    if (s.kind === 'dipper' && NORTH_NAMES.has(s.name)) nUp++;
+    else if (s.kind === 'dipper' && SOUTH_NAMES.has(s.name)) sUp++;
+    else if (s.kind === 'wall') wUp++;
+  }
+  const polAlt = starAltitude(poleMarker.position, zenith);
+  const lst = localSiderealHours(document.getElementById('obsDate').value, document.getElementById('obsTime').value);
+  if (obsEl) obsEl.textContent =
+    `香港地平（22.32°N，地方恆星時 ${lst.toFixed(1)}h）：北極星高 ${polAlt.toFixed(1)}°；北斗 ${nUp}/7、南斗 ${sUp}/6、垣牆 ${wUp}/15 在地平線上。拉動觀星時間，看它們幾時升起、幾時落下。`;
+}
+// v33：地心視角——鏡頭移到球心，正對著要看的那片天取景（像站在香港抬頭看一樣；
+// 預設球外視角斜著看，北斗會扁得幾乎成一直線——Node 投影驗證：預設鏡頭下勺柄彎曲量 ~0.001，
+// 正對著看是 0.026。鏡像不在視角：實測星位置約定本身是鏡像的，所有視角勺柄都顛倒，角距不受影響）。
+// 鏡頭放在看向反方向 3.5 處（核心球半徑 2.2 在鏡頭後面，不擋視線），朝目標方向看 8 單位遠。
+// 向北：看天北極（+Y）；向南：看南斗六星實測位置的形心方向。只在狀態變了才動鏡頭。
+function applyGeocentric() {
+  const isAstro = document.getElementById('viewMode').value === 'astro';
+  const want = isAstro && document.getElementById('geocentric').checked;
+  const dir = document.getElementById('geoDir').value || 'north';
+  const key = want ? dir : 'off';
+  if (key === lastGeoKey) return;
+  lastGeoKey = key;
+  if (want) {
+    if (!savedCamPos) savedCamPos = camera.position.clone();
+    geocentricActive = true; controls.enabled = false;
+    let look;
+    if (dir === 'south') {
+      look = new THREE.Vector3();
+      const SOUTH_NAMES = ['天府', '天梁', '天機', '天同', '天相', '七殺'];
+      for (const s of REAL_STARS) if (SOUTH_NAMES.includes(s.name)) look.add(s.group.position);
+      look.normalize();
+    } else {
+      // 向北：直視北極的話北斗在視野外（北斗離北極約 33°，預設視角半幅只有 25°）。
+      // 改看北極與北斗形心的中間方向，兩邊各約 17°，連同垣牆（離北極 15°–31°）一起入鏡；
+      // 同時把視角放大到 70°（半幅 35°），退出時還原 50°。
+      const dip = new THREE.Vector3();
+      const NORTH_NAMES = ['貪狼', '巨門', '祿存', '文曲', '廉貞', '武曲', '破軍'];
+      for (const s of REAL_STARS) if (NORTH_NAMES.includes(s.name)) dip.add(s.group.position);
+      look = new THREE.Vector3(0, 1, 0).add(dip.normalize()).normalize();
+    }
+    if (savedFov === null) savedFov = camera.fov;
+    camera.fov = 70; camera.updateProjectionMatrix();
+    camera.position.copy(look.clone().multiplyScalar(-3.5));
+    camera.lookAt(look.clone().multiplyScalar(8));
+  } else {
+    geocentricActive = false; controls.enabled = true;
+    if (savedFov !== null) { camera.fov = savedFov; camera.updateProjectionMatrix(); savedFov = null; }
+    if (savedCamPos) { camera.position.copy(savedCamPos); savedCamPos = null; }
+    controls.target.set(0, 0, 0); controls.update();
+  }
+}
+
+function createStar(name, color, size = 0.28, labelColor = '#ffe0a0', labelYOffset = 0, bright = MIAO_BRIGHT_DEFAULT) {
+  const group = new THREE.Group();
+  // 光暗：自發光強度 + 兩層加色光暈 + 本體顏色同步調暗，陷星在強光下仍看得出暗下來。
+  // 加色混合（AdditiveBlending）令光暈疊加在背景與鄰星上，看起來像發光而不是一層霧殼。
+  const baseColor = new THREE.Color(color);
+  const coreColor = baseColor.clone().multiplyScalar(0.45 + 0.55 * (bright.e / 2.2));
+  const mat = new THREE.MeshStandardMaterial({ color: coreColor, emissive: baseColor, emissiveIntensity: bright.e, metalness: 0.3, roughness: 0.4 });
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(size, 24, 24), mat));
+  const glowScale = 1 + 0.3 * (glowStrength - 1);
+  const glowMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: Math.min(1, bright.g * glowStrength), side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false });
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(size * 1.7 * glowScale, 16, 16), glowMat));
+  const outerMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: Math.min(1, bright.g * 0.45 * glowStrength), side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false });
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(size * 2.7 * glowScale, 16, 16), outerMat));
+  const div = document.createElement('div');
+  div.textContent = name;
+  div.style.color = labelColor;
+  div.style.opacity = String(bright.l);
+  div.style.fontSize = '12px';
+  div.style.fontWeight = '600';
+  div.style.textShadow = '0 0 8px #000, 0 0 4px #000';
+  div.style.whiteSpace = 'nowrap';
+  const label = new CSS2DObject(div);
+  label.position.set(0, size + 0.35 + labelYOffset, 0);
+  group.add(label);
+  group.userData = { name, label };
+  return group;
+}
+
+function getPosition(index, radius, tilt, angleOffset = 0) {
+  const angle = (index / 12) * Math.PI * 2 - Math.PI / 2 + angleOffset;
+  const v = new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+  v.applyAxisAngle(new THREE.Vector3(1, 0, 0), tilt);
+  return v;
+}
+// 直接用角度取軌道上的點（畫三方四正弧線用）：角度與 getPosition 的角度是同一套。
+function getPositionAngle(angle, radius, tilt) {
+  const v = new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+  v.applyAxisAngle(new THREE.Vector3(1, 0, 0), tilt);
+  return v;
+}
+// 黃道十二宮標籤：卯=白羊（春分點，黃經 0°），每宮 30°
+// 卯辰巳午未申酉戌亥子丑寅 → 白羊金牛雙子巨蟹獅子處女天秤天蠍射手摩羯水瓶雙魚
+const ZODIAC = ['白羊', '金牛', '雙子', '巨蟹', '獅子', '處女', '天秤', '天蠍', '射手', '摩羯', '水瓶', '雙魚'];
+for (let z = 0; z < 12; z++) {
+  const palace = (z + 3) % 12; // 白羊 z=0 → 卯宮 index 3
+  const div = document.createElement('div');
+  div.textContent = ZODIAC[z];
+  div.style.color = '#ffd700'; div.style.fontSize = '11px'; div.style.fontWeight = '600';
+  div.style.textShadow = '0 0 6px #000'; div.style.whiteSpace = 'nowrap';
+  const label = new CSS2DObject(div);
+  label.position.copy(getPosition(palace, 9.2, ECLIPTIC_TILT));
+  zodiacGroup.add(label);
+}
+{ // 北極星標籤
+  const div = document.createElement('div');
+  div.textContent = '北極星（勾陳一）';
+  div.style.color = '#ffffff'; div.style.fontSize = '11px'; div.style.fontWeight = '600';
+  div.style.textShadow = '0 0 6px #000'; div.style.whiteSpace = 'nowrap';
+  const label = new CSS2DObject(div);
+  label.position.set(0.09, 8.6, 0.05);
+  scene.add(label); label.visible = false;
+  poleMarker.userData.poleLabel = label;
+}
+function clearGroup(group) {
+  // v12：重建前釋放舊星體的幾何與材質。滑桿用 input 事件、每拖一格就重建全部 27 顆星
+  // （每顆 3 個球體幾何＋3 個材質），不釋放的話舊的 GPU 緩衝會一直留著，手機上拖動會越拖越卡。
+  // 三個星群裡的東西全是 createStar 新建的，沒有共用的幾何／材質，可以直接釋放。
+  while (group.children.length) {
+    const c = group.children[0];
+    if (c.userData?.label?.element) c.userData.label.element.remove();
+    c.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+    });
+    group.remove(c);
+  }
+}
+function renderList(el, stars, mainPalaces, showMiao = false, showBright = false) {
+  el.innerHTML = Object.entries(stars).map(([n, i]) => {
+    const same = mainPalaces ? [...mainPalaces].includes(i) : false;
+    const cls = el.id === 'jiList' ? 'ji' : el.id === 'shaList' ? 'sha' : el.id === 'ziweiList' ? 'ziwei' : 'tianfu';
+    const grade = (showMiao && miaoTable()[n]) ? miaoTable()[n][i] : '';
+    const dim = (showMiao && showBright && grade && MIAO_BRIGHT[grade]) ? ` style="opacity:${MIAO_BRIGHT[grade].l}"` : '';
+    const sh = currentSihua[n] || '';
+    return `<div class="star-item"><span class="star-name ${cls}"${dim}>${n}${grade ? `<span class="miao miao-${grade}">${grade}</span>` : ''}${sh ? `<span class="sihua sihua-${sh}">${sh}</span>` : ''}${same ? '<span class="same-palace">同宮</span>' : ''}</span><span class="star-pos">${BRANCHES[i]}</span></div>`;
+  }).join('');
+}
+
+function updateGeoDiagram(ziweiIndex, tianfuIndex) {
+  const cx = 140, cy = 140, r = 95;
+  const pt = i => {
+    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+    return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+  };
+  const lbl = i => {
+    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+    return [cx + Math.cos(a) * 118, cy + Math.sin(a) * 118];
+  };
+  let s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#4a4060" stroke-width="1.5"/>`;
+  s += `<circle cx="${cx}" cy="${cy}" r="3" fill="#c8b890"/>`;
+  // 三方：紫微本宮 +4、+8（即 −4），藍色虛線三角
+  const san = [ziweiIndex, mod12(ziweiIndex + 4), mod12(ziweiIndex + 8)];
+  s += `<polygon points="${san.map(i => pt(i).join(',')).join(' ')}" fill="rgba(106,160,255,0.07)" stroke="#6aa0ff" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  // 四正：紫微—對宮直線
+  const opp = mod12(ziweiIndex + 6);
+  s += `<line x1="${pt(ziweiIndex)[0]}" y1="${pt(ziweiIndex)[1]}" x2="${pt(opp)[0]}" y2="${pt(opp)[1]}" stroke="#888888" stroke-width="1" stroke-dasharray="3 3"/>`;
+  // 殺破狼：貪狼、七殺、破軍 = 天府 +2、+6、+10，紅色三角
+  const kb = [mod12(tianfuIndex + 2), mod12(tianfuIndex + 6), mod12(tianfuIndex + 10)];
+  s += `<polygon points="${kb.map(i => pt(i).join(',')).join(' ')}" fill="rgba(255,90,90,0.08)" stroke="#ff5a5a" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  // 十二宮點 + 地支
+  for (let i = 0; i < 12; i++) {
+    const [x, y] = pt(i), [lx, ly] = lbl(i);
+    s += `<circle cx="${x}" cy="${y}" r="3" fill="#8a7a60"/>`;
+    s += `<text x="${lx}" y="${ly}" fill="#c8b890" font-size="11" text-anchor="middle" dominant-baseline="middle">${BRANCHES[i]}</text>`;
+  }
+  // 中心到紫微 / 天府的連線
+  const [zx, zy] = pt(ziweiIndex), [tx, ty] = pt(tianfuIndex);
+  s += `<line x1="${cx}" y1="${cy}" x2="${zx}" y2="${zy}" stroke="#d4a0ff" stroke-width="2"/>`;
+  s += `<line x1="${cx}" y1="${cy}" x2="${tx}" y2="${ty}" stroke="#f0c060" stroke-width="2"/>`;
+  s += `<circle cx="${zx}" cy="${zy}" r="7" fill="#d4a0ff" stroke="#000" stroke-width="1"/>`;
+  s += `<circle cx="${tx}" cy="${ty}" r="7" fill="#f0c060" stroke="#000" stroke-width="1"/>`;
+  s += `<text x="${zx}" y="${zy - 14}" fill="#e8c0ff" font-size="11" font-weight="700" text-anchor="middle">紫微</text>`;
+  s += `<text x="${tx}" y="${ty + 18}" fill="#ffe0a0" font-size="11" font-weight="700" text-anchor="middle">天府</text>`;
+  document.getElementById('geoSvgContent').innerHTML = s;
+  const sep = Math.min(mod12(tianfuIndex - ziweiIndex), mod12(ziweiIndex - tianfuIndex)) * 30;
+  document.getElementById('geoText').innerHTML =
+    `紫微 <b>${BRANCHES[ziweiIndex]}</b> · 天府 <b>${BRANCHES[tianfuIndex]}</b> · 分離 <b>${sep}°</b>${sep === 0 ? ' · <b>重疊（寅／申）</b>' : ''}<br>` +
+    `三方（藍）：${san.map(i => BRANCHES[i]).join('・')}，每對 120°；四正（灰）：對宮 ${BRANCHES[opp]}，180°<br>` +
+    `殺破狼（紅）：貪狼 ${BRANCHES[kb[0]]} · 七殺 ${BRANCHES[kb[1]]} · 破軍 ${BRANCHES[kb[2]]}，每對 120°，永遠等邊三角`;
+}
+
+// 重疊驗證：同一宮的兩星，方位角（俯視經度）差、3D 距離、赤緯、紫微離北極多遠。
+// getPosition 的數學：P = R·(cosθ, −sinθ·sin t, sinθ·cos t)，θ = 宮×30° − 90°。
+function updateOverlapCheck(ziweiStars, tianfuStars, isAstro) {
+  const el = document.getElementById('overlapCheck');
+  if (!el) return;
+  if (isAstro) { el.textContent = '天文模式：全部共用黃道天球，命盤軌道的內外圈與傾角試驗不適用。'; return; }
+  const zt = ziweiTiltDeg * Math.PI / 180, tt = tianfuTiltDeg * Math.PI / 180;
+  const pos = (idx, R, tilt) => getPosition(idx, R, tilt, 0);
+  const az = p => (Math.atan2(p.z, p.x) * 180 / Math.PI + 360) % 360;
+  const dec = p => Math.asin(p.y / p.length()) * 180 / Math.PI;
+  const dist = (a, b) => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2);
+  const pairs = [];
+  for (const [zn, zi] of Object.entries(ziweiStars))
+    for (const [tn, ti] of Object.entries(tianfuStars))
+      if (zi === ti) pairs.push([zn, tn, zi]);
+  const ziweiPos = pos(ziweiStars['紫微'], ziweiRadius, zt);
+  const poleAngle = Math.acos(ziweiPos.y / ziweiPos.length()) * 180 / Math.PI;
+  const lines = pairs.map(([zn, tn, idx]) => {
+    const pz = pos(idx, ziweiRadius, zt), pt = pos(idx, tianfuRadius, tt);
+    let dAz = Math.abs(az(pz) - az(pt)); dAz = Math.min(dAz, 360 - dAz);
+    return `${zn}／${tn}（${BRANCHES[idx]}）：方位角差 ${dAz.toFixed(1)}° · 3D 距離 ${dist(pz, pt).toFixed(2)} · 赤緯 ${dec(pz).toFixed(1)}°／${dec(pt).toFixed(1)}°`;
+  });
+  el.innerHTML = `<b>重疊驗證（紫微 R ${ziweiRadius.toFixed(1)} · 傾角 ${ziweiTiltDeg}° ／ 天府 R ${tianfuRadius.toFixed(1)} · 傾角 ${tianfuTiltDeg}°）：</b><br>` +
+    lines.join('<br>') +
+    `<br>紫微星赤緯 ${dec(ziweiPos).toFixed(1)}°，離天北極 ${poleAngle.toFixed(1)}°${poleAngle < 10 ? ' —— 已近北極' : ' —— 不在北極'}。半徑只改距離，不改方位角與赤緯。`;
+}
+
+// 五行局表（年干組 × 命宮支組）：行 = 甲己/乙庚/丙辛/丁壬/戊癸，列 = 子丑/寅卯/辰巳/午未/申酉/戌亥。
+const JU_SHU = [[2,6,5,4,3,2],[6,5,4,3,2,6],[5,4,3,2,6,5],[4,3,2,6,5,4],[3,2,6,5,4,3]];
+const JU_SHU_NAME = { 2: '水二', 3: '木三', 4: '金四', 5: '土五', 6: '火六' };
+
+function updateStars() {
+  const yearStem = parseInt(document.getElementById('yearStem').value, 10);
+  const yearBranch = parseInt(document.getElementById('yearBranch').value, 10);
+  const month0 = parseInt(document.getElementById('birthMonth').value, 10);
+  const hour = parseInt(document.getElementById('birthHour').value, 10);
+  const birthDay = parseInt(document.getElementById('birthDay').value, 10) || 1;
+  // 命宮／身宮（安紫微要先用命宮）：命宮 = (2 + 生月 - 生時) mod 12，身宮 = (2 + 生月 + 生時) mod 12。
+  const mingGong = (2 + month0 - hour + 120) % 12;
+  const shenGong = (2 + month0 + hour) % 12;
+  // 自動安紫微（v26 修正）：v20 的 ceil 公式只在生日整除局數時對，有餘數時錯（1996-08-01 午時就錯成武曲貪狼坐命）。
+  // 正確是安紫微星訣的借數法：商＝floor(生日÷局），餘＝生日％局。
+  // 餘＝0：寅起順數商宮（寅為第1宮）。餘≠0：借數＝局−餘；先由寅起順數商＋1宮得 P；借數奇則由 P 逆退借數宮，偶則順進借數宮。
+  // 例：火六局13日（商2餘1，借5奇）寅起3宮辰，逆退5宮→亥；土五局6日（商1餘1，借4偶）寅起2宮卯，順進4宮→未。
+  const juShu = JU_SHU[yearStem % 5][Math.floor(mingGong / 2)];
+  const _q = Math.floor(birthDay / juShu), _r = birthDay % juShu;
+  let autoZiweiIndex;
+  if (_r === 0) {
+    autoZiweiIndex = mod12(_q + 1);
+  } else {
+    const _borrow = juShu - _r, _p = mod12(_q + 2);
+    autoZiweiIndex = _borrow % 2 === 1 ? mod12(_p - _borrow) : mod12(_p + _borrow);
+  }
+  const ziweiPosVal = parseInt(document.getElementById('ziweiPos').value, 10);
+  const ziweiIndex = ziweiPosVal === -1 ? autoZiweiIndex : ziweiPosVal;
+  const showJi = document.getElementById('showJi').checked;
+  const showSha = document.getElementById('showSha').checked;
+  const showMiao = document.getElementById('showMiao').checked;
+  const showDipper = document.getElementById('showDipper').checked;
+  const showWalls = document.getElementById('showWalls').checked;
+  const astroMethod = document.getElementById('astroMethod').value; // v29：ecliptic 黃道 / polar 極心 / rotated 轉軌道
+  // v29 轉軌道畫法：把紫微軌道上的紫微點（未分攤）轉到北極的最短旋轉，整組星跟著一起轉；紫微最後再精確貼到北極點。
+  const _ztRad = ziweiTiltDeg * Math.PI / 180;
+  const _u = getPosition(ziweiIndex, 8.0, _ztRad, 0).normalize();
+  astroRotQuat = new THREE.Quaternion().setFromUnitVectors(_u, new THREE.Vector3(0, 1, 0));
+  const rotQuat = astroRotQuat;
+  // v31：十二宮位圈——命宮變、畫法變、紫微變、傾角變時重建；轉軌道畫法裡跟著整組轉過去。
+  const _palaceRotKey = `${mingGong}|${document.getElementById('viewMode').value}|${astroMethod}|${ziweiIndex}|${ziweiTiltDeg}`;
+  if (mingGong !== lastPalaceMing || _palaceRotKey !== lastPalaceRotKey) {
+    createPalaceMarkers(mingGong, (document.getElementById('viewMode').value === 'astro' && astroMethod === 'rotated') ? astroRotQuat : null);
+    lastPalaceRotKey = _palaceRotKey;
+  }
+  clickableSihua = []; selectedSihua = null;
+  const selEl = document.getElementById('sihuaSelected'); if (selEl) selEl.textContent = '';
+  const showMiaoBright = document.getElementById('showMiaoBright').checked;
+  const showSihua = document.getElementById('showSihua').checked;
+  currentSihua = {};
+  SI_HUA[yearStem].forEach((name, k) => { currentSihua[name] = SI_HUA_LABEL[k]; });
+  // 命宮／身宮（mingGong、shenGong 已在 updateStars 開頭算出，子時／午時生人命身同宮）。
+  const showMingShen = document.getElementById('showMingShen').checked;
+  const astroMode = document.getElementById('viewMode').value === 'astro'; // 注意：此處還在 updateStars 前段，isAstro 尚未宣告（TDZ），不可直接用 isAstro
+  {
+    clearGroup(mingShenGroup);
+    const mk = (idx, color, labelText, labelColor, radius) => {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.3), new THREE.MeshBasicMaterial({ color })));
+      const div = document.createElement('div');
+      div.textContent = labelText;
+      div.style.color = labelColor; div.style.fontSize = '14px'; div.style.fontWeight = '700';
+      div.style.textShadow = '0 0 8px #000, 0 0 4px #000'; div.style.whiteSpace = 'nowrap';
+      const lab = new CSS2DObject(div);
+      lab.position.set(0, 0.6, 0);
+      g.add(lab);
+      g.userData = { label: lab };
+      // 命盤模式放在赤道宮位圈（半徑 6.5，與宮位圓點同圈）；天文模式看畫法——
+      // 黃道放黃道上（半徑 8.0），極心放北極周圍的圈（赤緯 55°），轉軌道跟著整組轉。
+      let _mp;
+      if (!astroMode) _mp = getPosition(idx, radius, 0);
+      else if (astroMethod === 'polar') _mp = radecPosition((idx / 12) * 360 - 90, 55, 8.0);
+      else if (astroMethod === 'rotated') _mp = getPosition(idx, 8.0, 0, 0).applyQuaternion(rotQuat);
+      else _mp = getPosition(idx, 8.0, ECLIPTIC_TILT);
+      g.position.copy(_mp);
+      return g;
+    };
+    if (showMingShen) {
+      const samePalace = mingGong === shenGong;
+      mingShenGroup.add(mk(mingGong, 0xffd700, '命', '#ffd700', 6.5));
+      // 命身同宮時，身的標記向外移 0.9，避免兩個八面體疊在一起；標籤各自跟著自己的標記。
+      mingShenGroup.add(mk(shenGong, 0x7ad9d9, '身', '#7ad9d9', samePalace ? 7.4 : 6.5));
+    }
+    document.getElementById('mingShenSummary').textContent =
+      `命宮：${BRANCHES[mingGong]} · 身宮：${BRANCHES[shenGong]}${mingGong === shenGong ? '（命身同宮）' : ''} · ${JU_SHU_NAME[juShu]}局 · 紫微${BRANCHES[ziweiIndex]}（${ziweiPosVal === -1 ? '自動依生辰' : '手動選擇'}）${showMingShen ? '' : '（命身標記已隱藏）'}`;
+  }
+  const viewMode = document.getElementById('viewMode').value;
+  const isAstro = viewMode === 'astro';
+  const dayOffset = parseInt(document.getElementById('dayOffset').value, 10) || 0;
+  document.getElementById('astroControls').style.display = isAstro ? '' : 'none';
+  document.getElementById('dayLabel').textContent =
+    `＋${dayOffset} 天 · 太陽沿黃道 ＋${dayOffset}°，太陰 ＋${(dayOffset * 13.2).toFixed(1)}°`;
+  controls.autoRotate = false; // 已移除自動旋轉（命盤／天文模式都不轉鏡頭）
+  if (!isAstro) { // 回到命盤模式時，把周日轉動歸零
+    for (const g of [starsGroup, jiGroup, shaGroup, palaceGroup, eclipticOrbit, zodiacGroup, mingShenGroup, ascGroup, dipperGroup, wallGroup, realLinkGroup]) g.rotation.y = 0;
+  }
+
+  clearGroup(starsGroup); clearGroup(jiGroup); clearGroup(shaGroup);
+  const tianfuIndex = TIANFU_MAP[ziweiIndex];
+  const mainPalaces = new Set();
+
+  const ziweiStars = {};
+  for (const [name, offset] of Object.entries(ZIWEI_OFFSETS)) {
+    const idx = mod12(ziweiIndex + offset);
+    ziweiStars[name] = idx; mainPalaces.add(idx);
+  }
+  const tianfuStars = {};
+  for (const [name, offset] of Object.entries(TIANFU_OFFSETS)) {
+    const idx = mod12(tianfuIndex + offset);
+    tianfuStars[name] = idx; mainPalaces.add(idx);
+  }
+  const { ji, sha } = computeAux(yearStem, yearBranch, month0, hour);
+
+  // ---- 同宮分攤：先收集全部要畫的星，再按落宮分組 ----
+  // 原理見圖例：同一宮有多顆星時，只改「畫在哪裡」，不改「落在哪一宮」。
+  // 每顆星沿自己的軌道左右錯開（仍在軌道圓上），標籤再上下錯開，
+  // 這樣同宮的星球不會重疊成一顆，字也不會疊在一起。
+  const placements = [];
+  const addPlacement = (stars, group, radius, tilt, color, labelColor, sizeFn, extraFn = () => 0, poleFn = () => false) => {
+    for (const [name, idx] of Object.entries(stars)) {
+      // 廟陷只改畫的大小與亮度（廟 1.15×／最亮、陷 0.82×／最暗），不改落宮；書中留空的格維持原大小與原亮度。
+      const grade = miaoTable()[name] ? miaoTable()[name][idx] : '';
+      const bright = (showMiao && showMiaoBright && grade && MIAO_BRIGHT[grade]) ? MIAO_BRIGHT[grade] : MIAO_BRIGHT_DEFAULT;
+      placements.push({ name, idx, group, radius, tilt, color, labelColor, size: sizeFn(name) * (MIAO_SIZE[grade] || 1), bright, extra: extraFn(name), isPole: poleFn(name) });
+    }
+  };
+  const zt = ziweiTiltDeg * Math.PI / 180, tt = tianfuTiltDeg * Math.PI / 180; // 軌道傾角（滑桿值）；轉軌道畫法也用同一組
+  if (!isAstro) {
+    // 命盤模式：原來的四條符號軌道，紫微逆行、天府順行；傾角改由滑桿控制
+    ziweiOrbit.rotation.x = zt; tianfuOrbit.rotation.x = tt;
+    ziweiOrbit.scale.setScalar(ziweiRadius / 7.2); tianfuOrbit.scale.setScalar(tianfuRadius / 7.8);
+    addPlacement(ziweiStars, starsGroup, ziweiRadius, zt, 0xd4a0ff, '#e8c0ff', n => n === '紫微' ? 0.38 : 0.26);
+    addPlacement(tianfuStars, starsGroup, tianfuRadius, tt, 0xf0c060, '#ffe0a0', n => n === '天府' ? 0.36 : 0.26);
+    if (showJi) addPlacement(ji, jiGroup, 8.6, 0.18, 0x2fd68a, '#8ef5c0', n => n === '祿存' ? 0.32 : 0.22);
+    if (showSha) addPlacement(sha, shaGroup, 9.4, -0.52, 0xff6b5e, '#ffb3a7', n => (n === '擎羊' || n === '陀羅') ? 0.26 : 0.22);
+  } else {
+    // 天文模式（v29 三種畫法）
+    // 恆星在天球上相對位置固定，只有太陽、月亮會沿黃道自行移動：
+    // 太陽約 +1°/日，太陰約 +13.2°/日；其餘星不加日數偏移。
+    const astroExtra = n => n === '太陽' ? dayOffset * Math.PI / 180
+      : n === '太陰' ? dayOffset * 13.2 * Math.PI / 180 : 0;
+    if (astroMethod === 'polar') {
+      // 極心：紫微在北極，其他星按系統分圈繞著北極（赤緯見 POLAR_DEC）；位置在畫星迴圈裡算。
+      addPlacement(ziweiStars, starsGroup, 8.0, 0, 0xd4a0ff, '#e8c0ff', n => n === '紫微' ? 0.38 : 0.26, astroExtra);
+      addPlacement(tianfuStars, starsGroup, 8.0, 0, 0xf0c060, '#ffe0a0', n => n === '天府' ? 0.36 : 0.26, astroExtra);
+      if (showJi) addPlacement(ji, jiGroup, 8.0, 0, 0x2fd68a, '#8ef5c0', n => n === '祿存' ? 0.32 : 0.22);
+      if (showSha) addPlacement(sha, shaGroup, 8.0, 0, 0xff6b5e, '#ffb3a7', n => (n === '擎羊' || n === '陀羅') ? 0.26 : 0.22);
+    } else if (astroMethod === 'rotated') {
+      // 轉軌道：用命盤模式的軌道傾角（半徑統一 8.0），位置在畫星迴圈裡整組轉到紫微在北極。
+      addPlacement(ziweiStars, starsGroup, 8.0, zt, 0xd4a0ff, '#e8c0ff', n => n === '紫微' ? 0.38 : 0.26, astroExtra);
+      addPlacement(tianfuStars, starsGroup, 8.0, tt, 0xf0c060, '#ffe0a0', n => n === '天府' ? 0.36 : 0.26, astroExtra);
+      if (showJi) addPlacement(ji, jiGroup, 8.0, 0.18, 0x2fd68a, '#8ef5c0', n => n === '祿存' ? 0.32 : 0.22);
+      if (showSha) addPlacement(sha, shaGroup, 8.0, -0.52, 0xff6b5e, '#ffb3a7', n => (n === '擎羊' || n === '陀羅') ? 0.26 : 0.22);
+    } else {
+      // 黃道（現有）：全部改放同一天球（半徑 8.0），沿黃道面走。
+      // v21：紫微不再抽到北極，留在黃道上自己的落宮；北極星（勾陳一）是另外的標記，見 poleMarker，兩者以子午線虛線相連。
+      addPlacement(ziweiStars, starsGroup, 8.0, ECLIPTIC_TILT, 0xd4a0ff, '#e8c0ff', n => n === '紫微' ? 0.38 : 0.26, astroExtra);
+      addPlacement(tianfuStars, starsGroup, 8.0, ECLIPTIC_TILT, 0xf0c060, '#ffe0a0', n => n === '天府' ? 0.36 : 0.26, astroExtra);
+      if (showJi) addPlacement(ji, jiGroup, 8.0, ECLIPTIC_TILT, 0x2fd68a, '#8ef5c0', n => n === '祿存' ? 0.32 : 0.22);
+      if (showSha) addPlacement(sha, shaGroup, 8.0, ECLIPTIC_TILT, 0xff6b5e, '#ffb3a7', n => (n === '擎羊' || n === '陀羅') ? 0.26 : 0.22);
+    }
+  }
+
+  palaceStars = {};
+  for (const pl of placements) (palaceStars[pl.idx] = palaceStars[pl.idx] || []).push(pl.name);
+  const byPalace = {};
+  for (const p of placements) (byPalace[p.isPole ? 'pole' : p.idx] = byPalace[p.isPole ? 'pole' : p.idx] || []).push(p);
+  let astroZiweiPos = null; // v21：天文模式子午線起點
+  const ANGLE_STEP = 0.11; // 約 6.3°，一宮是 30°，錯開後仍在同一宮內
+  for (const list of Object.values(byPalace)) {
+    list.forEach((p, k) => {
+      const d = k - (list.length - 1) / 2; // -1, 0, +1 或 -0.5, +0.5
+      const star = createStar(p.name, p.color, p.size, p.labelColor, d * 0.35, p.bright || MIAO_BRIGHT_DEFAULT);
+      // v29：天文模式三種畫法的位置
+      let spos;
+      if (isAstro && astroMethod === 'polar') {
+        if (p.name === '紫微') spos = new THREE.Vector3(0, 8.0, 0); // 極心：紫微就是北極點（不分攤）
+        else {
+          const angDeg = (p.idx / 12) * 360 - 90 + (d * ANGLE_STEP + (p.extra || 0)) * 180 / Math.PI;
+          spos = radecPosition(angDeg, POLAR_DEC[p.name] ?? 45, 8.0);
+        }
+      } else if (isAstro && astroMethod === 'rotated') {
+        spos = getPosition(p.idx, p.radius, p.tilt, d * ANGLE_STEP + (p.extra || 0)).applyQuaternion(rotQuat);
+        if (p.name === '紫微') spos.set(0, 8.0, 0); // 精確貼到北極點（分攤會讓它偏一點）
+      } else {
+        spos = getPosition(p.idx, p.radius, p.tilt, d * ANGLE_STEP + (p.extra || 0));
+      }
+      star.position.copy(spos);
+      if (isAstro && astroMethod === 'ecliptic' && p.name === '紫微') astroZiweiPos = star.position.clone(); // v21 子午線的起點（只在黃道畫法有子午線）
+      p.group.add(star);
+      // 四化圈：虛線圓環圍繞該星。祿紅色，權／科粉紅色，忌藍色。
+      // 圓環的面朝球心外（法線 = 星的位置方向），從外面看就像圈住該星；環畫在星所在的群組裡，
+      // 天文模式勾選地球自轉時，環會跟著星一起轉，不會脫開。
+      if (showSihua && currentSihua[p.name]) {
+        const sh = currentSihua[p.name];
+        const ringColor = SIHUA_RING_COLOR[sh];
+        const ringPts = new THREE.EllipseCurve(0, 0, p.size * 2.4, p.size * 2.4, 0, Math.PI * 2).getPoints(64)
+          .map(pt => new THREE.Vector3(pt.x, pt.y, 0));
+        const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ringPts),
+          new THREE.LineDashedMaterial({ color: ringColor, dashSize: 0.12, gapSize: 0.08, transparent: true, opacity: 0.95 }));
+        ring.computeLineDistances();
+        ring.position.copy(star.position);
+        ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), star.position.clone().normalize());
+        p.group.add(ring);
+        clickableSihua.push({ mesh: star.children[0], name: p.name, idx: p.idx, radius: p.radius, tilt: p.tilt, isPole: p.isPole, group: p.group, pos: star.position.clone(), sihua: sh, color: ringColor, angle: (p.idx / 12) * Math.PI * 2 - Math.PI / 2 + (p.isPole ? 0 : d * ANGLE_STEP + (p.extra || 0)) });
+      }
+    });
+  }
+  if (isAstro && astroMethod === 'ecliptic' && astroZiweiPos) {
+    // v21 子午線虛線：沿大圓弧（球面最短路徑，近似紫微所在的子午圈）從黃道上的紫微連到北極星（勾陳一）。
+    // 畫在 starsGroup 裡，所以勾選「地球自轉」時會跟著紫微一起轉，起點永遠貼著紫微；終點是北極星方向，
+    // 勾陳一離真北極只有 0.74°，自轉造成的終點漂移最多約 0.2 單位，仍貼著北極星標記。
+    // 預設盤：紫微戌在黃道上赤緯約 −8°，離北極約 98°，弧長就是兩個框架的差距（舊預設紫微寅赤緯 −11.5°、離北極 101.5°；v21 寫的 +11.5°/78.5°是鏡像錯的，v22 修正黃道方向後改正）。
+    const a = astroZiweiPos.clone().normalize();
+    const b = poleMarker.position.clone().normalize();
+    const ang = a.angleTo(b);
+    const mPts = [];
+    for (let i = 0; i <= 32; i++) {
+      const t = i / 32;
+      mPts.push(a.clone().multiplyScalar(Math.sin((1 - t) * ang)).add(b.clone().multiplyScalar(Math.sin(t * ang))).divideScalar(Math.sin(ang)).multiplyScalar(8.05));
+    }
+    const meridian = new THREE.Line(new THREE.BufferGeometry().setFromPoints(mPts),
+      new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.35, gapSize: 0.22, transparent: true, opacity: 0.85 }));
+    meridian.computeLineDistances();
+    starsGroup.add(meridian);
+  }
+  // v22 上升星座（真實）：只在天文模式顯示。位置在黃道上（用本檔案的黃道函數，保證落在黃道圈上），
+  // 形狀用橙色八面體、標「升」，與金色八面體的「命」區分。命宮是斗數符號位置，上升是實測位置，兩者差多少寫在面板。
+  clearGroup(ascGroup);
+  const ascLon = ascendantLongitude(document.getElementById('birthDateSolar').value, document.getElementById('birthTimeSolar').value);
+  const ascEl = document.getElementById('ascSummary');
+  const mingLon = ((mingGong - 3 + 12) % 12) * 30; // 命宮在圖上黃道對應的起點經度（卯=白羊 0°）
+  if (isAstro && ascLon !== null && !isNaN(ascLon)) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.26), new THREE.MeshBasicMaterial({ color: 0xffa500 })));
+    const div = document.createElement('div');
+    div.textContent = '升';
+    div.style.color = '#ffa500'; div.style.fontSize = '14px'; div.style.fontWeight = '700';
+    div.style.textShadow = '0 0 8px #000, 0 0 4px #000'; div.style.whiteSpace = 'nowrap';
+    const lab = new CSS2DObject(div);
+    lab.position.set(0, 0.55, 0);
+    g.add(lab);
+    g.userData = { label: lab };
+    g.position.copy(getPositionAngle(ascLon * Math.PI / 180, 8.0, ECLIPTIC_TILT));
+    ascGroup.add(g);
+    const ascSign = ZODIAC[Math.floor(ascLon / 30) % 12];
+    const mingSign = ZODIAC[Math.floor(mingLon / 30) % 12];
+    const diff = Math.round(((ascLon - mingLon) % 360 + 360) % 360);
+    ascEl.textContent = `命宮${BRANCHES[mingGong]}（${mingSign} ${mingLon}°–${mingLon + 30}°）· 上升${ascSign} ${ascLon.toFixed(1)}° · 相差約 ${diff}°（上升在命宮之後約 ${Math.round(diff / 30)} 宮）。上升每 4 分鐘走約 1°，請填準確時間。`;
+  } else if (ascEl) {
+    ascEl.textContent = isAstro ? '輸入陽曆出生日期與時間，顯示真實上升星座（香港 22.32°N, 114.15°E）。' : '';
+  }
+  if (!isAstro) {
+    ziweiOrbit.visible = true; tianfuOrbit.visible = true;
+    jiOrbit.visible = showJi; shaOrbit.visible = showSha;
+    eclipticOrbit.visible = false; setGroupVisible(zodiacGroup, false); poleMarker.visible = false;
+    if (poleMarker.userData.poleLabel) poleMarker.userData.poleLabel.visible = false;
+    setGroupVisible(ascGroup, false); setGroupVisible(dipperGroup, false); setGroupVisible(wallGroup, false); setGroupVisible(horizonGroup, false);
+  } else {
+    ziweiOrbit.visible = false; tianfuOrbit.visible = false; jiOrbit.visible = false; shaOrbit.visible = false;
+    eclipticOrbit.visible = true; setGroupVisible(zodiacGroup, true);
+    const showPole = astroMethod === 'ecliptic'; // v29：極心／轉軌道裡紫微就是北極星，不另放勾陳一
+    poleMarker.visible = showPole;
+    if (poleMarker.userData.poleLabel) poleMarker.userData.poleLabel.visible = showPole;
+    setGroupVisible(ascGroup, true); setGroupVisible(dipperGroup, showDipper); setGroupVisible(wallGroup, showWalls);
+  }
+  document.getElementById('jiSection').style.display = showJi ? '' : 'none';
+  document.getElementById('shaSection').style.display = showSha ? '' : 'none';
+
+  renderList(document.getElementById('ziweiList'), ziweiStars, null, showMiao, showMiaoBright);
+  renderList(document.getElementById('tianfuList'), tianfuStars, null, showMiao, showMiaoBright);
+  {
+    const fmt = c => ['廟','旺','地','平','陷'].filter(g => c[g]).map(g => `${g} ${c[g]}`).join(' · ');
+    const countGrades = list => {
+      const c = { '廟': 0, '旺': 0, '地': 0, '平': 0, '陷': 0 };
+      for (const stars of list) for (const [n, i] of Object.entries(stars)) {
+        const g = miaoTable()[n] ? miaoTable()[n][i] : '';
+        if (g && c[g] !== undefined) c[g]++;
+      }
+      return c;
+    };
+    const mc = countGrades([ziweiStars, tianfuStars]);
+    const ac = countGrades([ji, sha]);
+    const miaoEl = document.getElementById('miaoSummary');
+    miaoEl.textContent = showMiao
+      ? `本盤十四主星（${miaoTableName()}）：${fmt(mc)}；七吉六煞：${fmt(ac)}（球上廟稍大、陷稍小，只作視覺提示；書中留空的格無標籤）`
+      : '廟陷已隱藏（勾選「顯示廟陷」可再顯示）。';
+  }
+  {
+    const shEl = document.getElementById('sihuaSummary');
+    const stemName = '甲乙丙丁戊己庚辛壬癸'[yearStem];
+    const parts = SI_HUA[yearStem].map((name, k) => `${name}${SI_HUA_LABEL[k]}`);
+    shEl.textContent = showSihua
+      ? `${stemName}年四化（書中表 p.15）：${parts.join(' · ')}（紅圈＝祿，粉紅圈＝權／科，藍圈＝忌；點選四化星看它的三方四正光束）`
+      : `${stemName}年四化（書中表 p.15）：${parts.join(' · ')}（四化圈已隱藏）`;
+  }
+  renderList(document.getElementById('jiList'), ji, mainPalaces, showMiao, showMiaoBright);
+  renderList(document.getElementById('shaList'), sha, mainPalaces, showMiao, showMiaoBright);
+  updateOverlapCheck(ziweiStars, tianfuStars, isAstro);
+  updateGeoDiagram(ziweiIndex, tianfuIndex);
+  const planeEl = document.getElementById('planeAngle');
+  if (isAstro) {
+    planeEl.textContent = '天文模式：紫微、天府共用黃道，平面夾角 0°，不是直角。';
+  } else {
+    const pa = Math.abs(ziweiTiltDeg - tianfuTiltDeg);
+    planeEl.textContent = `平面夾角 ＝ |${ziweiTiltDeg}° − (${tianfuTiltDeg}°) | ＝ ${pa}°${pa === 90 ? ' —— 直角 ✓（畫出來的，不是斗數規則）' : ' —— 不是直角'}；原值 36°。`;
+  }
+  document.getElementById('ziweiTiltVal').textContent = `${ziweiTiltDeg}°`;
+  document.getElementById('tianfuTiltVal').textContent = `${tianfuTiltDeg}°`;
+  // v32：歲差（年份變了才動實測星）＋圖上星與實測星連線（圖上星已重建好才畫）。
+  updatePrecession(parseInt(document.getElementById('precYear').value, 10) || 2000);
+  updateRealLinks();
+  // v33：香港地平線（歲差後的位置才準）＋地心視角（狀態變了才動鏡頭）。
+  updateHorizon();
+  applyGeocentric();
+}
+
+// ---------- 可收合面板 ----------
+const ui = document.getElementById('ui');
+const panelToggle = document.getElementById('panelToggle');
+function setPanelCollapsed(collapsed) {
+  ui.classList.toggle('collapsed', collapsed);
+  panelToggle.setAttribute('aria-expanded', String(!collapsed));
+  panelToggle.textContent = collapsed ? '展開' : '收起';
+}
+panelToggle.addEventListener('click', () => setPanelCollapsed(!ui.classList.contains('collapsed')));
+// 手機預設收合，避免一進來就蓋住球體
+if (window.matchMedia('(max-width: 640px)').matches) setPanelCollapsed(true);
+
+// ---------- 事件 ----------
+['ziweiPos', 'showJi', 'showSha', 'showMiao', 'showMiaoBright', 'showSihua', 'showMingShen', 'showDipper', 'showWalls', 'showRealLinks', 'showHorizon', 'geocentric', 'geoDir', 'astroMethod', 'viewMode'].forEach(id => {
+  document.getElementById(id).addEventListener('change', updateStars);
+});
+// v34：農曆選單改動時，先把陽曆出生時間同步過去（同一時刻），再重畫。
+['yearStem', 'yearBranch', 'birthMonth', 'birthDay', 'birthHour'].forEach(id => {
+  document.getElementById(id).addEventListener('change', () => { syncSolarFromLunar(); updateStars(); });
+});
+document.getElementById('birthDateSolar').addEventListener('change', () => { syncLunarFromSolar(); updateStars(); });
+document.getElementById('birthTimeSolar').addEventListener('change', () => { syncLunarFromSolar(); updateStars(); });
+document.getElementById('dayOffset').addEventListener('input', updateStars);
+document.getElementById('precYear').addEventListener('input', e => { document.getElementById('precYearLabel').textContent = fmtPrecYear(+e.target.value); updateStars(); });
+document.getElementById('obsDate').addEventListener('change', updateStars);
+document.getElementById('obsTime').addEventListener('change', updateStars);
+document.getElementById('obsNowBtn').addEventListener('click', setObsToNow);
+document.getElementById('obsBirthBtn').addEventListener('click', setObsToBirth);
+document.getElementById('geoNorthBtn').addEventListener('click', () => {
+  document.getElementById('geocentric').checked = true;
+  document.getElementById('geoDir').value = 'north'; updateStars();
+});
+document.getElementById('geoSouthBtn').addEventListener('click', () => {
+  document.getElementById('geocentric').checked = true;
+  document.getElementById('geoDir').value = 'south'; updateStars();
+});
+document.getElementById('ziweiTilt').addEventListener('input', e => { ziweiTiltDeg = parseInt(e.target.value, 10); updateStars(); });
+document.getElementById('tianfuTilt').addEventListener('input', e => { tianfuTiltDeg = parseInt(e.target.value, 10); updateStars(); });
+document.getElementById('ziweiRadius').addEventListener('input', e => { ziweiRadius = parseFloat(e.target.value); document.getElementById('ziweiRadiusVal').textContent = ziweiRadius.toFixed(1); updateStars(); });
+document.getElementById('glowStrength').addEventListener('input', e => { glowStrength = parseFloat(e.target.value); document.getElementById('glowStrengthVal').textContent = glowStrength.toFixed(1) + '×'; updateStars(); });
+document.getElementById('tianfuRadius').addEventListener('input', e => { tianfuRadius = parseFloat(e.target.value); document.getElementById('tianfuRadiusVal').textContent = tianfuRadius.toFixed(1); updateStars(); });
+document.getElementById('setRightAngleNeg').addEventListener('click', () => {
+  ziweiTiltDeg = -45; tianfuTiltDeg = 45;
+  document.getElementById('ziweiTilt').value = -45;
+  document.getElementById('tianfuTilt').value = 45;
+  updateStars();
+});
+document.getElementById('setRightAngle').addEventListener('click', () => {
+  ziweiTiltDeg = 45; tianfuTiltDeg = -45;
+  document.getElementById('ziweiTilt').value = 45;
+  document.getElementById('tianfuTilt').value = -45;
+  updateStars();
+});
+document.getElementById('resetTilt').addEventListener('click', () => {
+  ziweiTiltDeg = 20; tianfuTiltDeg = -16;
+  document.getElementById('ziweiTilt').value = 20;
+  document.getElementById('tianfuTilt').value = -16;
+  updateStars();
+});
+// v23：相機預設視角——驗算「盤上七星從某個角度投影會不會變成北斗形」的結果。
+// 最佳視角是把所有觀測方向掃過、再用 Procrustes 對齊找出來的：
+// 命盤模式方位 118.5°／仰角 −17°，殘差 0.59；天文模式方位 308.8°／仰角 −29.5°，殘差 0.60
+//（0 是完全一樣，隨機亂點約 0.87——最好的角度也只是有點像，不是斗形）。
+// 北斗正面視角是北斗七星的形心方向（方位 186°／仰角 56.5°），從這裡看藍色小點就是肉眼看到的斗形。
+function setCameraView(azDeg, elDeg) {
+  const az = azDeg * Math.PI / 180, el = elDeg * Math.PI / 180;
+  const dist = Math.min(30, Math.max(10, camera.position.length()));
+  camera.position.set(Math.cos(el) * Math.cos(az) * dist, Math.sin(el) * dist, Math.cos(el) * Math.sin(az) * dist);
+  controls.target.set(0, 0, 0);
+  controls.update();
+}
+document.getElementById('bestViewBtn').addEventListener('click', () => {
+  const isAstro = document.getElementById('viewMode').value === 'astro';
+  document.getElementById('geocentric').checked = false; // 球外視角先退出地心視角（還原鏡頭）
+  document.getElementById('showDipper').checked = true; updateStars(); // 跳到北斗視角時順便打開實測小點（天文模式才顯示）
+  if (isAstro) setCameraView(308.8, -29.5); else setCameraView(118.5, -17.0);
+  document.getElementById('bestViewInfo').textContent = isAstro
+    ? '天文模式最佳視角：方位 308.8°／仰角 −29.5°，殘差 0.60（0 是完全一樣，隨機約 0.87）。盤上七星在這裡最接近斗形，但仍然不是。'
+    : '命盤模式最佳視角：方位 118.5°／仰角 −17°，殘差 0.59（0 是完全一樣，隨機約 0.87）。盤上七星在這裡最接近斗形，但仍然不是。';
+});
+document.getElementById('dipperFaceBtn').addEventListener('click', () => {
+  document.getElementById('geocentric').checked = false; // 球外視角先退出地心視角（還原鏡頭）
+  document.getElementById('showDipper').checked = true; updateStars(); // 跳到北斗視角時順便打開實測小點（天文模式才顯示）
+  setCameraView(186.0, 56.5);
+  document.getElementById('bestViewInfo').textContent = '北斗正面視角：方位 186°／仰角 56.5°。藍色小點就是肉眼看到的斗形；同一個角度下，盤上的星散在各處，對照最清楚（天文模式下藍色小點才顯示）。';
+});
+document.getElementById('wallTopBtn').addEventListener('click', () => {
+  document.getElementById('geocentric').checked = false; // 球外視角先退出地心視角（還原鏡頭）
+  document.getElementById('showWalls').checked = true; document.getElementById('showDipper').checked = true; updateStars(); // 俯瞰垣牆時順便打開垣牆與北斗小點（天文模式才顯示）
+  setCameraView(0.0, 75.0);
+  document.getElementById('bestViewInfo').textContent = '紫微垣俯瞰：方位 0°／仰角 75°，從北極上方往下看。金色兩列就是左垣八星、右垣七星圍成的垣牆，北極星在框中央、北斗在框內，南斗在框外（天文模式下才顯示）。';
+});
+
+// v34：開場先把三組時間協調好——出生時間以農曆為準（盤是農曆算的），
+// 陽曆時間對到子時 00:00；觀星時間是另外看實天空的時間，預設是現在（香港）。
+syncSolarFromLunar();
+{ const n = _nowHongKong(); document.getElementById('obsDate').value = n.date; document.getElementById('obsTime').value = n.time; }
+updateStars();
+
+const starsGeo = new THREE.BufferGeometry();
+const starCount = 800;
+const positions = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  positions[i * 3] = (Math.random() - 0.5) * 120;
+  positions[i * 3 + 1] = (Math.random() - 0.5) * 120;
+  positions[i * 3 + 2] = (Math.random() - 0.5) * 120;
+}
+starsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+scene.add(new THREE.Points(starsGeo, new THREE.PointsMaterial({ color: 0xaa99cc, size: 0.15, transparent: true, opacity: 0.7 })));
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  labelRenderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---- 點選四化星：扇形光束照亮它的三方四正宮位 ----
+// 三方四正 = 本宮（星自己站的地方）＋ 三合（＋4、＋8 宮）＋ 對宮（＋6 宮）。
+// v16 是光束：每道光束是一個半透明扇形面，頂點在該星，底邊是目標宮位在軌道上的整段 30°。
+// v17 三處改動：(1) 扇面改打直——原來躺在軌道平面上（打橫），現在繞光束方向轉 90° 豎起來，
+// 扇面包含光束方向與鉛直方向，像一面豎起的帆；(2) 顏色本來就是四化星的顏色，但之前透明度
+// 0.13 太淡，看起來發灰，現在透明度加到 0.3 並改用加色混合，紅就是紅、藍就是藍；
+// (3) 扇面外框與宮位 30° 段各有一條同色虛線，標出光束的範圍。
+// 光束畫在星所在的群組裡，天文模式勾選地球自轉時會跟著星一起轉。
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+let downPos = null;
+function clearSihuaLinks() {
+  selectedSihua = null;
+  for (const g of [starsGroup, jiGroup, shaGroup]) {
+    for (const child of [...g.children]) {
+      if (child.userData && child.userData.isSihuaLink) {
+        g.remove(child);
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      }
+    }
+  }
+  const el = document.getElementById('sihuaSelected');
+  if (el) el.textContent = '';
+}
+function showSihuaLinks(info) {
+  clearSihuaLinks();
+  selectedSihua = info;
+  const targets = [mod12(info.idx + 4), mod12(info.idx + 8), mod12(info.idx + 6)];
+  const apex = info.pos.clone(); // 光束頂點就是該星（v21：天文模式的紫微也在黃道上，光束從黃道射出）
+  const n = 12; // 底邊 30° 弧取 12 段
+  const up = new THREE.Vector3(0, 1, 0);
+  // v30：極心／轉軌道也有光束。扇面本身只用頂點＋目標點，與軌道無關；要按畫法取的只是「目標宮位中心點」與「目標宮位 30° 段」：
+  // 極心——目標宮位是該星所在赤緯圈上、目標方位的那一段（紫微在北極點，圈退化成一點，目標改用紫微系圈 65°）；
+  // 轉軌道——目標宮位先在該星的軌道上取點，再用同一組旋轉（astroRotQuat）轉到北極；黃道／命盤維持原算法。
+  const isAstroBeam = document.getElementById('viewMode').value === 'astro';
+  const astroMethodBeam = isAstroBeam ? document.getElementById('astroMethod').value : null;
+  const polarDec = info.name === '紫微' ? 65 : (POLAR_DEC[info.name] ?? 45); // 極心目標圈的赤緯
+  const targetPoint = (tIdx) => {
+    if (isAstroBeam && astroMethodBeam === 'polar') return radecPosition((tIdx / 12) * 360 - 90, polarDec, 8.0);
+    if (isAstroBeam && astroMethodBeam === 'rotated') return astroRotQuat ? getPosition(tIdx, info.radius, info.tilt).applyQuaternion(astroRotQuat) : getPosition(tIdx, info.radius, info.tilt);
+    return getPosition(tIdx, info.radius, info.tilt); // 目標宮位中心點（軌道上）
+  };
+  const edgePoint = (angleRad) => {
+    if (isAstroBeam && astroMethodBeam === 'polar') return radecPosition(angleRad * 180 / Math.PI, polarDec, 8.0);
+    if (isAstroBeam && astroMethodBeam === 'rotated') return astroRotQuat ? getPositionAngle(angleRad, info.radius, info.tilt).applyQuaternion(astroRotQuat) : getPositionAngle(angleRad, info.radius, info.tilt);
+    return getPositionAngle(angleRad, info.radius, info.tilt);
+  };
+  for (const tIdx of targets) {
+    const aT = (tIdx / 12) * Math.PI * 2 - Math.PI / 2; // 目標宮位中心角
+    const target = targetPoint(tIdx);
+    // 扇面打直：扇面包含光束方向 d（星→宮位）與鉛直方向。w 是扇面內、垂直於 d 的直向，
+    // 底邊是以該星為圓心、半徑 h（星到宮位的距離）的鉛直弧，張角 ±15°，弧心正好是宮位中心點。
+    const h = apex.distanceTo(target);
+    const d = target.clone().sub(apex).normalize();
+    let nn = new THREE.Vector3().crossVectors(d, up);
+    if (nn.lengthSq() < 1e-6) nn.set(1, 0, 0); // 光束接近鉛直時的退路（實際上不會發生）
+    nn.normalize();
+    const w = new THREE.Vector3().crossVectors(nn, d).normalize();
+    if (w.y < 0) w.negate(); // 讓 +φ 那一側朝上
+    const half = Math.PI / 12; // 底邊張角 ±15°
+    const basePts = [];
+    for (let i = 0; i <= n; i++) {
+      const phi = -half + (2 * half) * (i / n);
+      basePts.push(apex.clone().addScaledVector(d, Math.cos(phi) * h).addScaledVector(w, Math.sin(phi) * h));
+    }
+    const positions = [apex.x, apex.y, apex.z];
+    for (const bp of basePts) positions.push(bp.x, bp.y, bp.z);
+    const index = [];
+    for (let i = 0; i < n; i++) index.push(0, 1 + i, 2 + i);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(index);
+    // 顏色本來就是四化星的顏色（祿紅／權科粉紅／忌藍）；v17 把透明度 0.13 → 0.3 並改用加色混合，
+    // 疊在暗背景上才看得出是紅／粉紅／藍，而不是發灰。
+    const fan = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: info.color, transparent: true, opacity: 0.3, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+    fan.userData.isSihuaLink = true;
+    info.group.add(fan);
+    // 扇面外框虛線：頂點 → 底邊弧 → 回頂點
+    const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([apex.clone(), ...basePts]),
+      new THREE.LineDashedMaterial({ color: info.color, dashSize: 0.3, gapSize: 0.2, transparent: true, opacity: 0.9 }));
+    outline.computeLineDistances();
+    outline.userData.isSihuaLink = true;
+    info.group.add(outline);
+    // 宮位 30° 段虛線：目標宮位在軌道上的那一段（仍躺在軌道平面上，標出被照的是哪一段軌道）
+    const edgePts = [];
+    for (let i = 0; i <= n; i++) edgePts.push(edgePoint(aT - Math.PI / 12 + (Math.PI / 6) * (i / n)));
+    const edge = new THREE.Line(new THREE.BufferGeometry().setFromPoints(edgePts),
+      new THREE.LineDashedMaterial({ color: info.color, dashSize: 0.25, gapSize: 0.15, transparent: true, opacity: 0.85 }));
+    edge.computeLineDistances();
+    edge.userData.isSihuaLink = true;
+    info.group.add(edge);
+  }
+  const starList = i => (palaceStars[i] || []).join('、') || '（無星）';
+  const all = [info.idx, ...targets];
+  document.getElementById('sihuaSelected').textContent =
+    `已選：${info.name}${info.sihua}（${BRANCHES[all[0]]}宮）的三方四正光束：本宮${BRANCHES[all[0]]}（${starList(all[0])}）· 三合${BRANCHES[all[1]]}（${starList(all[1])}）、${BRANCHES[all[2]]}（${starList(all[2])}）· 對宮${BRANCHES[all[3]]}（${starList(all[3])}）（再點一次或點空白處取消）`;
+}
+renderer.domElement.addEventListener('pointerdown', e => { downPos = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downPos) return;
+  const dx = e.clientX - downPos[0], dy = e.clientY - downPos[1];
+  downPos = null;
+  if (dx * dx + dy * dy > 64) return; // 拖曳超過 8px 當作轉動畫面，不算點選
+  if (!document.getElementById('showSihua').checked) { clearSihuaLinks(); return; }
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNDC.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(clickableSihua.map(s => s.mesh), false);
+  if (!hits.length) { clearSihuaLinks(); return; }
+  const info = clickableSihua.find(s => s.mesh === hits[0].object);
+  if (!info) { clearSihuaLinks(); return; }
+  if (selectedSihua && selectedSihua.name === info.name) { clearSihuaLinks(); return; } // 再點一次取消
+  showSihuaLinks(info);
+});
+
+function animate() {
+  requestAnimationFrame(animate);
+  // v33：地心視角時 OrbitControls 會把鏡頭拉回看球心，破壞向外看的方向，所以這時不跑 controls.update()。
+  if (!geocentricActive) controls.update();
+  // 自動旋轉已移除：軌道線不再自己緩轉。天文模式的「地球自轉」是另外的手動勾選，不受影響。
+  // 天文模式 + 地球自轉：整個天球繞地軸（Y 軸）由東向西轉，
+  // 恆星、黃道、十二宮標籤一起轉，太陽、月亮的相對位置不變，
+  // 只有它們沿黃道的日數移動是另外算的。實際約 15°/小時，這裡加速示意。
+  if (document.getElementById('viewMode').value === 'astro' && document.getElementById('diurnal').checked) {
+    const spin = 0.002;
+    for (const g of [starsGroup, jiGroup, shaGroup, palaceGroup, eclipticOrbit, zodiacGroup, mingShenGroup, ascGroup, dipperGroup, wallGroup, realLinkGroup]) g.rotation.y += spin;
+  }
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
