@@ -661,7 +661,7 @@ scene.add(new THREE.Line(equatorGeo, new THREE.LineBasicMaterial({ color: 0x4a40
 const palaceGroup = new THREE.Group();
 scene.add(palaceGroup);
 // 十二宮名（單字）：從命宮起按地支逆行（v24 修正：十二宮是逆排，不是順數；命宮申時丑是交友宮，卯是疾厄宮）。
-const PALACE_NAMES = ['命','兄','夫','子','財','疾','遷','交','官','田','福','父'];
+const PALACE_NAMES = ['命','兄','夫','子','財','疾','遷','交','事','田','福','父'];
 let lastPalaceMing = -1; // 只在命宮變動時重建宮位標籤，拖滑桿不重建
 let lastPalaceRotKey = ''; // v31：轉軌道畫法的宮位圈旋轉鍵（畫法／紫微／傾角變了才重建）
 function createPalaceMarkers(mingGong, rotQuatOrNull = null) {
